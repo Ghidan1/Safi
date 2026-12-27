@@ -66,9 +66,9 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         darkMode = AppPrefs.isDarkMode(this)
         updateSystemBars(darkMode)
-        super.onCreate(savedInstanceState)
 
         unlocked = !AppPrefs.isBiometricEnabled(this)
         extractIncomingSms(intent)
@@ -76,7 +76,7 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            runCatching { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
 
         val isArabic = LocaleHelper.isArabic(this)

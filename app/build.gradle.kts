@@ -12,8 +12,8 @@ android {
         applicationId = "com.ahmed.safi"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     signingConfigs {
@@ -91,7 +91,8 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
-    // Optional Biometric / Screen lock
+    // Optional Biometric / Screen lock + modern FragmentActivity (1.8.4 for ActivityResultRegistry)
+    implementation("androidx.fragment:fragment-ktx:1.8.4")
     implementation("androidx.biometric:biometric:1.1.0")
 
     testImplementation("junit:junit:4.13.2")
