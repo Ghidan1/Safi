@@ -275,6 +275,7 @@ class BankNotifActionReceiver : BroadcastReceiver() {
                             }
                         }
                         if (rawSms.isNotBlank()) dao.deletePendingByRawSms(rawSms)
+                        com.ahmed.safi.widget.SafiWidgetUpdater.updateAll(context)
                     }
                     BankNotifHelper.ACTION_DISMISS -> {
                         if (rawSms.isNotBlank()) dao.deletePendingByRawSms(rawSms)

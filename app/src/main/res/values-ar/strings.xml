@@ -168,6 +168,17 @@
     <string name="biometric_subtitle">تحقق من هويتك لعرض بياناتك المالية</string>
     <string name="biometric_unlock_btn">فتح</string>
 
+    <!-- Organized accounts & Widgets -->
+    <string name="your_accounts">حساباتك</string>
+    <string name="all_short">الكل</string>
+    <string name="due_short">مستحق</string>
+    <string name="quick_add_short">إضافة سريعة</string>
+    <string name="widget_quick_bar_name">صافي · شريط سريع</string>
+    <string name="widget_accounts_name">صافي · حساباتك</string>
+    <string name="widget_balance_name">صافي · الرصيد</string>
+    <string name="widget_credit_name">صافي · الكريديت</string>
+    <string name="widget_no_credit">لا يوجد كريديت</string>
+
     <!-- Notification channel -->
     <string name="notif_channel_bank">إشعارات البنوك</string>
     <string name="notif_channel_bank_desc">تنبيهات فورية عند التقاط عملية بنكية جديدة</string>

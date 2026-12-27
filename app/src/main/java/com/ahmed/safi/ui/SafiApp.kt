@@ -41,6 +41,7 @@ import com.ahmed.safi.data.Account
 import com.ahmed.safi.data.Budget
 import com.ahmed.safi.data.Expense
 import com.ahmed.safi.data.Subscription
+import com.ahmed.safi.widget.SafiWidgetIntents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +54,8 @@ fun SafiApp(
     darkMode: Boolean,
     incomingSmsText: String?,
     onConsumeIncomingSms: () -> Unit,
+    widgetAction: String?,
+    onConsumeWidgetAction: () -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onChangeLanguage: (String) -> Unit
 ) {
@@ -88,6 +91,17 @@ fun SafiApp(
             smsInitialText = incomingSmsText
             onConsumeIncomingSms()
         }
+    }
+
+    // Handle 1-tap Home Screen Widget actions
+    LaunchedEffect(widgetAction) {
+        when (widgetAction) {
+            SafiWidgetIntents.ACTION_ADD -> { currentTab = 0; showAddExpense = true }
+            SafiWidgetIntents.ACTION_TRANSFER -> { currentTab = 0; showTransfer = true }
+            SafiWidgetIntents.ACTION_SMS -> { currentTab = 0; smsInitialText = "" }
+            SafiWidgetIntents.ACTION_PLAN -> { currentTab = 1 }
+        }
+        if (widgetAction != null) onConsumeWidgetAction()
     }
 
     BackHandler(enabled = currentTab != 0) {
@@ -203,6 +217,7 @@ fun SafiApp(
                         searchQuery = searchQuery,
                         isArabic = isArabic,
                         onSearchChange = vm::setSearchQuery,
+                        onSelectAccount = vm::selectAccount,
                         onTogglePrivacy = vm::togglePrivacy,
                         onOpenAccountPicker = { showAccountPicker = true },
                         onOpenSettings = { showSettings = true },

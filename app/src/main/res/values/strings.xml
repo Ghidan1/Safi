@@ -168,6 +168,17 @@
     <string name="biometric_subtitle">Verify your identity to view your finances</string>
     <string name="biometric_unlock_btn">Unlock</string>
 
+    <!-- Organized accounts & Widgets -->
+    <string name="your_accounts">Your Accounts</string>
+    <string name="all_short">All</string>
+    <string name="due_short">Due</string>
+    <string name="quick_add_short">Quick add</string>
+    <string name="widget_quick_bar_name">Safi · Quick Bar</string>
+    <string name="widget_accounts_name">Safi · Accounts</string>
+    <string name="widget_balance_name">Safi · Balance</string>
+    <string name="widget_credit_name">Safi · Credit Card</string>
+    <string name="widget_no_credit">No credit card</string>
+
     <!-- Notification channel -->
     <string name="notif_channel_bank">Bank Alerts</string>
     <string name="notif_channel_bank_desc">Instant notifications when a bank transaction is captured</string>

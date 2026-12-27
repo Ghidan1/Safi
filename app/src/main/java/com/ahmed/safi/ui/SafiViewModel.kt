@@ -231,31 +231,43 @@ class SafiViewModel(app: Application) : AndroidViewModel(app) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlanUiState())
 
+    private fun refreshWidgets() = com.ahmed.safi.widget.SafiWidgetUpdater.updateAll(getApplication())
+
     // ─── Actions ─────────────────────────────────────────────
     fun saveAccount(account: Account) = viewModelScope.launch {
         if (account.id == 0L) repo.addAccount(account) else repo.updateAccount(account)
+        refreshWidgets()
     }
 
     fun deleteAccount(account: Account) = viewModelScope.launch {
         repo.deleteAccount(account)
         if (_selectedAccountId.value == account.id) selectAccount(-1L)
+        refreshWidgets()
     }
 
-    fun saveExpense(expense: Expense) = viewModelScope.launch { repo.saveExpense(expense) }
+    fun saveExpense(expense: Expense) = viewModelScope.launch {
+        repo.saveExpense(expense)
+        refreshWidgets()
+    }
 
-    fun deleteExpense(expense: Expense) = viewModelScope.launch { repo.deleteExpense(expense) }
+    fun deleteExpense(expense: Expense) = viewModelScope.launch {
+        repo.deleteExpense(expense)
+        refreshWidgets()
+    }
 
     fun transfer(from: Account, to: Account, amount: Long, date: String, note: String) = viewModelScope.launch {
         repo.transferBetweenAccounts(from, to, amount, date, note)
+        refreshWidgets()
     }
 
     suspend fun previewSms(text: String): List<SmsPreviewRow> = repo.previewSms(text)
 
     suspend fun saveSmsRows(rows: List<SmsPreviewRow>, links: Map<String, Long>): SmsSaveResult =
-        repo.saveSmsRows(rows, links)
+        repo.saveSmsRows(rows, links).also { refreshWidgets() }
 
     fun approvePending(item: PendingTransaction, accountId: Long, category: String) = viewModelScope.launch {
         repo.approvePending(item, accountId, category)
+        refreshWidgets()
     }
 
     fun dismissPending(item: PendingTransaction) = viewModelScope.launch { repo.dismissPending(item) }
@@ -266,17 +278,32 @@ class SafiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveSubscription(sub: Subscription) = viewModelScope.launch { repo.saveSubscription(sub) }
     fun deleteSubscription(sub: Subscription) = viewModelScope.launch { repo.deleteSubscription(sub) }
-    fun markSubscriptionRenewed(sub: Subscription) = viewModelScope.launch { repo.markSubscriptionRenewed(sub) }
+    fun markSubscriptionRenewed(sub: Subscription) = viewModelScope.launch {
+        repo.markSubscriptionRenewed(sub)
+        refreshWidgets()
+    }
 
-    fun saveInstallment(inst: Installment) = viewModelScope.launch { repo.saveInstallment(inst) }
-    fun deleteInstallment(inst: Installment) = viewModelScope.launch { repo.deleteInstallment(inst) }
-    fun payOneInstallmentMonth(inst: Installment) = viewModelScope.launch { repo.payOneInstallmentMonth(inst) }
+    fun saveInstallment(inst: Installment) = viewModelScope.launch {
+        repo.saveInstallment(inst)
+        refreshWidgets()
+    }
+    fun deleteInstallment(inst: Installment) = viewModelScope.launch {
+        repo.deleteInstallment(inst)
+        refreshWidgets()
+    }
+    fun payOneInstallmentMonth(inst: Installment) = viewModelScope.launch {
+        repo.payOneInstallmentMonth(inst)
+        refreshWidgets()
+    }
 
     fun toggleStatementPaid(item: CreditStatementItem) = viewModelScope.launch {
         repo.toggleStatementPaid(item.account.id, item.period.statementMonth, item.statementAmount, item.isPaid)
+        refreshWidgets()
     }
 
     suspend fun exportJson(): String = repo.exportJson()
-    suspend fun importJson(json: String): ImportData? = repo.importJson(json)
+    suspend fun importJson(json: String): ImportData? = repo.importJson(json).also {
+        if (it != null) refreshWidgets()
+    }
     suspend fun exportCsv(): String = repo.exportCsv()
 }

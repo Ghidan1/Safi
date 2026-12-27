@@ -47,6 +47,8 @@ import androidx.fragment.app.FragmentActivity
 import com.ahmed.safi.ui.SafiApp
 import com.ahmed.safi.ui.SafiTheme
 import com.ahmed.safi.ui.SafiViewModel
+import com.ahmed.safi.widget.SafiWidgetIntents
+import com.ahmed.safi.widget.SafiWidgetUpdater
 import com.ahmed.safi.work.BankNotifHelper
 
 class MainActivity : FragmentActivity() {
@@ -56,6 +58,7 @@ class MainActivity : FragmentActivity() {
     private var darkMode by mutableStateOf(true)
     private var unlocked by mutableStateOf(false)
     private var incomingSmsText by mutableStateOf<String?>(null)
+    private var widgetAction by mutableStateOf<String?>(null)
 
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -71,7 +74,7 @@ class MainActivity : FragmentActivity() {
         updateSystemBars(darkMode)
 
         unlocked = !AppPrefs.isBiometricEnabled(this)
-        extractIncomingSms(intent)
+        extractIncomingIntent(intent)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -133,6 +136,8 @@ class MainActivity : FragmentActivity() {
                             darkMode = darkMode,
                             incomingSmsText = incomingSmsText,
                             onConsumeIncomingSms = { incomingSmsText = null },
+                            widgetAction = widgetAction,
+                            onConsumeWidgetAction = { widgetAction = null },
                             onToggleDarkMode = { enabled ->
                                 darkMode = enabled
                                 AppPrefs.setDarkMode(this, enabled)
@@ -141,6 +146,7 @@ class MainActivity : FragmentActivity() {
                             onChangeLanguage = { lang ->
                                 if (AppPrefs.getLanguage(this) != lang) {
                                     AppPrefs.setLanguage(this, lang)
+                                    SafiWidgetUpdater.updateAll(this)
                                     recreate()
                                 }
                             }
@@ -154,16 +160,22 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         vm.refreshToday()
+        SafiWidgetUpdater.updateAll(this)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        extractIncomingSms(intent)
+        extractIncomingIntent(intent)
     }
 
-    private fun extractIncomingSms(intent: Intent?) {
+    private fun extractIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        val wAction = intent.getStringExtra(SafiWidgetIntents.EXTRA_ACTION)
+        if (!wAction.isNullOrBlank()) {
+            widgetAction = wAction
+            intent.removeExtra(SafiWidgetIntents.EXTRA_ACTION)
+        }
         val fromNotif = intent.getStringExtra(BankNotifHelper.EXTRA_RAW)
         if (!fromNotif.isNullOrBlank()) {
             incomingSmsText = fromNotif
