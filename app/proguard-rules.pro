@@ -1,0 +1,1 @@
+-keep class com.ahmed.safi.work.** { *; }

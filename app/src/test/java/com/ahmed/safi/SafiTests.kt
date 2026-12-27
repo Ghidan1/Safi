@@ -1,0 +1,150 @@
+package com.ahmed.safi
+
+import com.ahmed.safi.data.Account
+import com.ahmed.safi.data.Expense
+import com.ahmed.safi.data.SmsParser
+import com.ahmed.safi.data.StatementCycle
+import com.ahmed.safi.data.buildCsvString
+import com.ahmed.safi.data.escapeCsvCell
+import com.ahmed.safi.data.normalizeDigits
+import com.ahmed.safi.data.parseImportJson
+import com.ahmed.safi.data.parseMoneyToPiasters
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.time.LocalDate
+import javax.xml.parsers.DocumentBuilderFactory
+
+class SafiTests {
+
+    @Test
+    fun stringsXml_enAndArHaveExactKeyParity() {
+        val enFile = File("src/main/res/values/strings.xml")
+        val arFile = File("src/main/res/values-ar/strings.xml")
+        assertTrue("EN strings.xml missing", enFile.exists())
+        assertTrue("AR strings.xml missing", arFile.exists())
+
+        fun keysOf(file: File): Set<String> {
+            val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+            val nodes = doc.getElementsByTagName("string")
+            return (0 until nodes.length)
+                .map { nodes.item(it).attributes.getNamedItem("name").nodeValue }
+                .toSet()
+        }
+
+        val enKeys = keysOf(enFile)
+        val arKeys = keysOf(arFile)
+        assertEquals("Missing in AR: ${enKeys - arKeys}", enKeys, arKeys)
+    }
+
+    @Test
+    fun smsParser_parsesRealCibIpnInward() {
+        val sms = "Kindly note your account ********5037 was credited with IPN Inward with amount EGP 10.00 on 24-12-2026 at 18:18 from AHMED GHIDAN with reference ae069726 For more information, please contact 19666."
+        assertTrue(SmsParser.looksLikeBankMessage(sms))
+        val parsed = SmsParser.parse(sms)
+        assertNotNull(parsed)
+        assertEquals("5037", parsed!!.last4)
+        assertEquals(1000L, parsed.amount)
+        assertEquals("in", parsed.direction)
+        assertEquals("2026-12-24", parsed.date)
+        assertEquals("18:18", parsed.time)
+        assertEquals("AHMED GHIDAN", parsed.merchant)
+        assertEquals("ae069726", parsed.reference)
+    }
+
+    @Test
+    fun smsParser_parsesRealArabicInstantTransferOutward() {
+        val sms = "تم تنفيذ تحويل لحظي من حسابكم 5335 بمبلغ 10.00 جم في 18:18 يوم 12/24/26 رقم المعاملة ae069726 للمزيد أتصل ب 16990"
+        assertTrue(SmsParser.looksLikeBankMessage(sms))
+        val parsed = SmsParser.parse(sms)
+        assertNotNull(parsed)
+        assertEquals("5335", parsed!!.last4)
+        assertEquals(1000L, parsed.amount)
+        assertEquals("out", parsed.direction)
+        assertEquals("2026-12-24", parsed.date)
+        assertEquals("18:18", parsed.time)
+        assertEquals("ae069726", parsed.reference)
+    }
+
+    @Test
+    fun smsParser_normalizesEasternArabicDigitsAndRejectsChat() {
+        assertEquals("1250.50", normalizeDigits("١٢٥٠٫٥٠"))
+        assertEquals(125050L, parseMoneyToPiasters("١,٢٥٠٫٥٠"))
+        assertFalse(SmsParser.looksLikeBankMessage("ازيك يا صاحبي هنتقابل الساعة 5؟"))
+        assertNull(SmsParser.parse("ازيك يا صاحبي هنتقابل الساعة 5؟"))
+    }
+
+    @Test
+    fun parseImportJson_acceptsWalletWiseV1AndV2AndSafiV2() {
+        val walletWiseV1 = """
+            {
+              "app": "expense-tracker",
+              "version": 1,
+              "accounts": [
+                {"id": 1, "name": "CIB 5037", "bank": "CIB", "kind": "debit", "last4": "5037", "openingBalance": 1500.5}
+              ],
+              "expenses": [
+                {"accountId": 1, "amount": 250.25, "direction": "out", "category": "أكل وشرب", "note": "Talabat", "date": "2026-12-20"}
+              ]
+            }
+        """.trimIndent()
+        val data1 = parseImportJson(walletWiseV1)
+        assertNotNull(data1)
+        assertEquals(1, data1!!.accounts.size)
+        assertEquals(150050L, data1.accounts[0].openingBalance)
+        assertEquals(25025L, data1.expenses[0].amount)
+
+        val walletWiseV2 = """
+            {
+              "app": "expense-tracker",
+              "version": 2,
+              "accounts": [
+                {"id": 2, "name": "Credit 7900", "bank": "CIB", "kind": "credit", "last4": "7900", "openingBalance": 0}
+              ],
+              "expenses": [
+                {"accountId": 2, "amount": 50000, "direction": "out", "category": "تسوق", "note": "Amazon", "date": "2026-12-21"}
+              ]
+            }
+        """.trimIndent()
+        val data2 = parseImportJson(walletWiseV2)
+        assertNotNull(data2)
+        assertEquals(50000L, data2!!.expenses[0].amount)
+
+        val safiV2 = walletWiseV2.replace("\"expense-tracker\"", "\"safi\"")
+        val data3 = parseImportJson(safiV2)
+        assertNotNull(data3)
+        assertEquals("Credit 7900", data3!!.accounts[0].name)
+
+        assertNull(parseImportJson("""{"app": "other-app", "accounts": []}"""))
+    }
+
+    @Test
+    fun csvExport_includesBomAndEscapesFormulas() {
+        assertEquals("'=SUM(A1:A2)", escapeCsvCell("=SUM(A1:A2)"))
+        val acc = Account(id = 1, name = "CIB", last4 = "5037")
+        val exp = Expense(accountId = 1, amount = 12345L, direction = "out", category = "أكل وشرب", note = "=cmd,test", date = "2026-12-27")
+        val csv = buildCsvString(mapOf(1L to acc), listOf(exp))
+        assertTrue(csv.startsWith("\uFEFF"))
+        assertTrue(csv.contains("\"'=cmd,test\""))
+        assertTrue(csv.contains("123.45"))
+    }
+
+    @Test
+    fun statementCycle_computesPeriodBoundsCorrectly() {
+        val p1 = StatementCycle.currentPeriod(LocalDate.of(2026, 12, 27), statementDay = 20, dueDay = 15)
+        assertEquals(LocalDate.of(2026, 12, 21), p1.startDate)
+        assertEquals(LocalDate.of(2027, 1, 20), p1.endDate)
+        assertEquals(LocalDate.of(2027, 2, 15), p1.dueDate)
+        assertEquals("2027-01", p1.statementMonth)
+
+        val p2 = StatementCycle.currentPeriod(LocalDate.of(2026, 12, 10), statementDay = 20, dueDay = 15)
+        assertEquals(LocalDate.of(2026, 11, 21), p2.startDate)
+        assertEquals(LocalDate.of(2026, 12, 20), p2.endDate)
+        assertEquals(LocalDate.of(2027, 1, 15), p2.dueDate)
+        assertEquals("2026-12", p2.statementMonth)
+    }
+}

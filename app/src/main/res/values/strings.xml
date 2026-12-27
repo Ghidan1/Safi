@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Safi</string>
+
+    <!-- Bottom navigation (2 tabs only) -->
+    <string name="nav_home">Home</string>
+    <string name="nav_plan">Plan</string>
+
+    <!-- Common -->
+    <string name="currency_egp">EGP</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="add">Add</string>
+    <string name="close">Close</string>
+    <string name="undo">Undo</string>
+    <string name="confirm">Confirm</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="all_accounts">All Accounts</string>
+
+    <!-- Home screen -->
+    <string name="action_add">Add</string>
+    <string name="action_transfer">Transfer</string>
+    <string name="action_sms">From SMS</string>
+    <string name="income_label">in</string>
+    <string name="expense_label">out</string>
+    <string name="recent_activity">Activity</string>
+    <string name="search_hint">Search merchant, note, or category…</string>
+    <string name="empty_activity_title">No transactions yet</string>
+    <string name="empty_activity_sub">Add one manually, paste a bank SMS, or import your backup from Settings.</string>
+    <string name="pending_banner_one">1 new bank transaction to review</string>
+    <string name="pending_banner_many">%1$d new bank transactions to review</string>
+    <string name="deleted_expense_msg">Transaction deleted</string>
+    <string name="tap_to_toggle_privacy">Tap balance to hide or show amounts</string>
+
+    <!-- Accounts -->
+    <string name="accounts_title">Accounts</string>
+    <string name="add_account">Add Account</string>
+    <string name="edit_account">Edit Account</string>
+    <string name="account_name">Account Name</string>
+    <string name="account_bank">Bank (optional)</string>
+    <string name="account_kind">Type</string>
+    <string name="kind_debit">Debit</string>
+    <string name="kind_credit">Credit Card</string>
+    <string name="kind_wallet">Wallet</string>
+    <string name="account_last4">Last 4 digits</string>
+    <string name="account_linked_last4">Linked card last 4 (optional)</string>
+    <string name="opening_balance">Opening Balance (EGP)</string>
+    <string name="statement_day">Statement day (1-31)</string>
+    <string name="statement_due_day">Due day (1-31)</string>
+    <string name="delete_account_confirm">Delete this account and all its transactions?</string>
+    <string name="credit_used">Current due</string>
+    <string name="available_balance">Balance</string>
+
+    <!-- Add / Edit Expense -->
+    <string name="add_transaction">New Transaction</string>
+    <string name="edit_transaction">Edit Transaction</string>
+    <string name="type_expense">Expense</string>
+    <string name="type_income">Income</string>
+    <string name="amount_label">Amount (EGP)</string>
+    <string name="category_label">Category</string>
+    <string name="account_label">Account</string>
+    <string name="note_label">Merchant / Note</string>
+    <string name="date_label">Date (YYYY-MM-DD)</string>
+    <string name="invalid_amount">Enter a valid amount</string>
+
+    <!-- Internal Transfer -->
+    <string name="transfer_title">Transfer Between Accounts</string>
+    <string name="from_account">From Account</string>
+    <string name="to_account">To Account</string>
+    <string name="transfer_note_hint">Note (optional)</string>
+    <string name="transfer_same_account">Choose two different accounts</string>
+    <string name="transfer_done">Transfer recorded</string>
+    <string name="transfer_need_two_accounts">Add at least two accounts to transfer between them.</string>
+
+    <!-- SMS Import -->
+    <string name="sms_title">Import from Bank SMS</string>
+    <string name="sms_hint">Paste one or more bank messages here…</string>
+    <string name="sms_preview_empty">Paste a bank SMS above to preview it</string>
+    <string name="sms_unparsed">Could not read amount from this message</string>
+    <string name="sms_duplicate">Already recorded</string>
+    <string name="sms_choose_account">Choose account</string>
+    <string name="sms_save_count">Save (%1$d)</string>
+    <string name="sms_saved_msg">Saved %1$d transaction(s)</string>
+    <string name="sms_saved_with_dups">Saved %1$d, skipped %2$d duplicate(s)</string>
+    <string name="sms_link_digits">Remember digits %1$s for this account</string>
+
+    <!-- Pending Bank Inbox -->
+    <string name="pending_title">Captured Bank Messages</string>
+    <string name="pending_empty">No pending messages</string>
+    <string name="pending_approve">Save</string>
+    <string name="pending_dismiss">Dismiss</string>
+    <string name="pending_clear_all">Clear all</string>
+
+    <!-- Plan Screen -->
+    <string name="plan_title">Plan</string>
+    <string name="credit_statement_title">Credit Statement</string>
+    <string name="due_on_date">Due %1$s</string>
+    <string name="mark_paid">Mark Paid</string>
+    <string name="paid_badge">Paid ✓</string>
+    <string name="active_installments">Active Installments</string>
+    <string name="installments_count_fmt">%1$d active · %2$s/mo</string>
+    <string name="no_installments">No active installments</string>
+    <string name="add_installment">Add Installment</string>
+    <string name="installment_item">Item Name</string>
+    <string name="installment_monthly">Monthly Amount (EGP)</string>
+    <string name="installment_months">Total Months</string>
+    <string name="installment_paid_months">Months Paid</string>
+    <string name="installment_progress_fmt">%1$d of %2$d paid</string>
+    <string name="record_installment_payment">Pay 1 month</string>
+
+    <!-- Budgets -->
+    <string name="budgets_title">Budgets</string>
+    <string name="add_budget">Add Budget</string>
+    <string name="edit_budget">Edit Budget</string>
+    <string name="monthly_limit">Monthly Limit (EGP)</string>
+    <string name="no_budgets">No budgets set</string>
+    <string name="budget_progress_fmt">%1$s of %2$s</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_title">Subscriptions</string>
+    <string name="add_subscription">Add Subscription</string>
+    <string name="edit_subscription">Edit Subscription</string>
+    <string name="sub_name">Service Name</string>
+    <string name="sub_cycle_monthly">Monthly</string>
+    <string name="sub_cycle_yearly">Yearly</string>
+    <string name="sub_next_date">Next Renewal (YYYY-MM-DD)</string>
+    <string name="no_subscriptions">No subscriptions added</string>
+    <string name="renews_today">Renews today</string>
+    <string name="renews_in_days">In %1$d d</string>
+    <string name="renews_overdue">Overdue %1$d d</string>
+    <string name="mark_renewed">Renewed</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_auto_capture">Auto Bank Notifications</string>
+    <string name="settings_auto_capture_on">Enabled — capturing bank alerts</string>
+    <string name="settings_auto_capture_off">Tap to allow notification access</string>
+    <string name="settings_restricted_hint">Android 13+: If blocked, open App Info → ⋮ → Allow restricted settings first.</string>
+    <string name="settings_biometric">App Lock (Biometric / PIN)</string>
+    <string name="settings_dark_mode">Dark Mode</string>
+    <string name="settings_language">Language</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_english">English</string>
+    <string name="settings_backup_section">Data &amp; Backup</string>
+    <string name="settings_import_json">Import Backup (Safi or WalletWise JSON)</string>
+    <string name="settings_export_json">Export JSON Backup</string>
+    <string name="settings_export_csv">Export Excel CSV</string>
+    <string name="settings_updates_section">App</string>
+    <string name="settings_check_update">Check for Updates</string>
+    <string name="settings_version_fmt">Safi v%1$s</string>
+    <string name="import_success">Backup imported (%1$d accounts, %2$d transactions)</string>
+    <string name="import_failed">Invalid or corrupted backup file</string>
+    <string name="export_success">Backup saved</string>
+    <string name="export_failed">Export failed</string>
+
+    <!-- Updates & Biometric -->
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_up_to_date">You are on the latest version</string>
+    <string name="update_available_title">Update Available (%1$s)</string>
+    <string name="update_download">Download &amp; Install</string>
+    <string name="update_downloading">Downloading update…</string>
+    <string name="update_error">Could not check for updates</string>
+    <string name="update_allow_install">Allow installing updates from Safi</string>
+    <string name="biometric_title">Unlock Safi</string>
+    <string name="biometric_subtitle">Verify your identity to view your finances</string>
+    <string name="biometric_unlock_btn">Unlock</string>
+
+    <!-- Notification channel -->
+    <string name="notif_channel_bank">Bank Alerts</string>
+    <string name="notif_channel_bank_desc">Instant notifications when a bank transaction is captured</string>
+    <string name="notif_title_out">Expense · %1$s</string>
+    <string name="notif_title_in">Income · %1$s</string>
+    <string name="notif_action_save">Save ✓</string>
+    <string name="notif_action_dismiss">Dismiss</string>
+</resources>

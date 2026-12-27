@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist emerald S-ribbon / water-drop clarity emblem -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M54,28 C66,28 74,35 74,44 C74,52 67,56 56,58 L50,59 C44,60 41,62 41,66 C41,70 46,73 54,73 C61,73 66,70 68,66 L75,70 C71,77 64,81 54,81 C41,81 33,75 33,66 C33,57 40,53 51,51 L57,50 C63,49 66,47 66,43 C66,39 61,36 54,36 C47,36 43,39 41,43 L34,39 C37,32 44,28 54,28 Z" />
+</vector>

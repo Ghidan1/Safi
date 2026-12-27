@@ -1,0 +1,70 @@
+name: Build Safi APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12266719
+          packages: platform-tools platforms;android-34 build-tools;34.0.0
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.9
+
+      - name: Unit tests
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Build Safi APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Rename APK to Safi.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Safi.apk && ls -lh Safi.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: safi-apk
+          path: Safi.apk
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Safi ${{ github.ref_name }}
+          body: |
+            Safi (صافي) ${{ github.ref_name }} — تطبيق متابعة مصاريف مينيمال وهادي (ستايل Apple Wallet / Revolut):
+            - صفحتين بس بدون زحمة: الرئيسية (الرصيد + 3 أزرار سريعة + الحركات) والتخطيط (كشف الكريديت والأقساط + الميزانيات + الاشتراكات)
+            - استيراد مباشر لنسخة الـ JSON Backup من التطبيق القديم (WalletWise) بكل حساباتك وحركاتك
+            - التقاط تلقائي لإشعارات البنوك محليًا 100% (بما فيها صيغ CIB و NBE و InstaPay)
+            - التحويل الداخلي بين حساباتك + قفل بالبصمة + إخفاء الرصيد بضغطة على الرقم نفسه + تصدير CSV لـ Excel
+
+            Safi ${{ github.ref_name }} — Ultra-minimal native Android expense tracker (Apple Wallet / Revolut style):
+            - Just 2 calm screens: Home (floating balance + 3 circular actions + activity) & Plan (credit card & installments, budgets, subscriptions)
+            - Direct 1-tap import of your old WalletWise JSON backup
+            - Local automatic bank notification capture (CIB, NBE, InstaPay, Arabic & English)
+            - Internal transfers, biometric lock, tap-balance privacy masking & Excel CSV export
+          files: |
+            Safi.apk
+          fail_on_unmatched_files: true

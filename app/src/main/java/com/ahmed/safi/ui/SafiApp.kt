@@ -1,0 +1,369 @@
+package com.ahmed.safi.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ahmed.safi.R
+import com.ahmed.safi.data.Account
+import com.ahmed.safi.data.Budget
+import com.ahmed.safi.data.Expense
+import com.ahmed.safi.data.Subscription
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+@Composable
+fun SafiApp(
+    vm: SafiViewModel,
+    isArabic: Boolean,
+    darkMode: Boolean,
+    incomingSmsText: String?,
+    onConsumeIncomingSms: () -> Unit,
+    onToggleDarkMode: (Boolean) -> Unit,
+    onChangeLanguage: (String) -> Unit
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val homeState by vm.homeState.collectAsStateWithLifecycle()
+    val planState by vm.planState.collectAsStateWithLifecycle()
+    val searchQuery by vm.searchQuery.collectAsStateWithLifecycle()
+    val hideAmounts by vm.hideAmounts.collectAsStateWithLifecycle()
+
+    var currentTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Home, 1 = Plan
+
+    // Sheets & dialogs
+    var showAccountPicker by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showAddExpense by remember { mutableStateOf(false) }
+    var editingExpense by remember { mutableStateOf<Expense?>(null) }
+    var showTransfer by remember { mutableStateOf(false) }
+    var smsInitialText by remember { mutableStateOf<String?>(null) }
+    var showPendingInbox by remember { mutableStateOf(false) }
+    var installmentsAccount by remember { mutableStateOf<Account?>(null) }
+    var showAddBudget by remember { mutableStateOf(false) }
+    var editingBudget by remember { mutableStateOf<Budget?>(null) }
+    var showAddSub by remember { mutableStateOf(false) }
+    var editingSub by remember { mutableStateOf<Subscription?>(null) }
+
+    // Open SMS sheet automatically if launched via Share or tapped Bank Notification
+    LaunchedEffect(incomingSmsText) {
+        if (!incomingSmsText.isNullOrBlank()) {
+            smsInitialText = incomingSmsText
+            onConsumeIncomingSms()
+        }
+    }
+
+    BackHandler(enabled = currentTab != 0) {
+        currentTab = 0
+    }
+
+    // Localized snackbar messages
+    val deletedMsg = stringResource(R.string.deleted_expense_msg)
+    val undoLabel = stringResource(R.string.undo)
+    val transferDoneMsg = stringResource(R.string.transfer_done)
+    val importFailedMsg = stringResource(R.string.import_failed)
+    val exportSuccessMsg = stringResource(R.string.export_success)
+    val exportFailedMsg = stringResource(R.string.export_failed)
+
+    // SAF Launchers for Import JSON, Export JSON, Export CSV
+    val importJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val content = withContext(Dispatchers.IO) {
+                runCatching { ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+            }
+            val imported = if (content != null) vm.importJson(content) else null
+            if (imported != null) {
+                snackbarHostState.showSnackbar(
+                    ctx.getString(R.string.import_success, imported.accounts.size, imported.expenses.size)
+                )
+            } else {
+                snackbarHostState.showSnackbar(importFailedMsg)
+            }
+        }
+    }
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = runCatching {
+                val json = vm.exportJson()
+                withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
+                }
+            }.isSuccess
+            snackbarHostState.showSnackbar(if (ok) exportSuccessMsg else exportFailedMsg)
+        }
+    }
+
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = runCatching {
+                val csv = vm.exportCsv()
+                withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) }
+                }
+            }.isSuccess
+            snackbarHostState.showSnackbar(if (ok) exportSuccessMsg else exportFailedMsg)
+        }
+    }
+
+    val accounts = remember(homeState.accounts) { homeState.accounts.map { it.account } }
+
+    CompositionLocalProvider(LocalHideAmounts provides hideAmounts) {
+        Scaffold(
+            containerColor = cs.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                NavigationBar(
+                    containerColor = cs.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    NavigationBarItem(
+                        selected = currentTab == 0,
+                        onClick = { currentTab = 0 },
+                        icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_home), style = MaterialTheme.typography.labelMedium) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = cs.onBackground,
+                            selectedTextColor = cs.onBackground,
+                            unselectedIconColor = cs.onSurfaceVariant,
+                            unselectedTextColor = cs.onSurfaceVariant,
+                            indicatorColor = Color.Transparent
+                        )
+                    )
+                    NavigationBarItem(
+                        selected = currentTab == 1,
+                        onClick = { currentTab = 1 },
+                        icon = { Icon(Icons.Default.CalendarMonth, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_plan), style = MaterialTheme.typography.labelMedium) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = cs.onBackground,
+                            selectedTextColor = cs.onBackground,
+                            unselectedIconColor = cs.onSurfaceVariant,
+                            unselectedTextColor = cs.onSurfaceVariant,
+                            indicatorColor = Color.Transparent
+                        )
+                    )
+                }
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (currentTab == 0) {
+                    HomeScreen(
+                        state = homeState,
+                        searchQuery = searchQuery,
+                        isArabic = isArabic,
+                        onSearchChange = vm::setSearchQuery,
+                        onTogglePrivacy = vm::togglePrivacy,
+                        onOpenAccountPicker = { showAccountPicker = true },
+                        onOpenSettings = { showSettings = true },
+                        onOpenAddExpense = { showAddExpense = true },
+                        onOpenTransfer = { showTransfer = true },
+                        onOpenSmsImport = { smsInitialText = "" },
+                        onOpenPendingInbox = { showPendingInbox = true },
+                        onEditExpense = { editingExpense = it },
+                        onDeleteExpense = { expense ->
+                            vm.deleteExpense(expense)
+                            scope.launch {
+                                val res = snackbarHostState.showSnackbar(
+                                    message = deletedMsg,
+                                    actionLabel = undoLabel,
+                                    duration = SnackbarDuration.Short
+                                )
+                                if (res == SnackbarResult.ActionPerformed) {
+                                    vm.saveExpense(expense.copy(id = 0L))
+                                }
+                            }
+                        }
+                    )
+                } else {
+                    PlanScreen(
+                        state = planState,
+                        isArabic = isArabic,
+                        onToggleStatementPaid = vm::toggleStatementPaid,
+                        onOpenInstallments = { installmentsAccount = it },
+                        onAddBudget = { showAddBudget = true },
+                        onEditBudget = { editingBudget = it },
+                        onAddSubscription = { showAddSub = true },
+                        onEditSubscription = { editingSub = it },
+                        onRenewSubscription = vm::markSubscriptionRenewed
+                    )
+                }
+            }
+        }
+    }
+
+    // ─── Sheets & Dialogs ────────────────────────────────────
+    if (showAccountPicker) {
+        AccountPickerSheet(
+            accounts = homeState.accounts,
+            selectedAccountId = homeState.selectedAccountId,
+            isArabic = isArabic,
+            onSelect = vm::selectAccount,
+            onSaveAccount = vm::saveAccount,
+            onDeleteAccount = vm::deleteAccount,
+            onDismiss = { showAccountPicker = false }
+        )
+    }
+
+    if (showAddExpense || editingExpense != null) {
+        AddEditExpenseSheet(
+            initial = editingExpense,
+            accounts = accounts,
+            defaultAccountId = homeState.selectedAccountId,
+            isArabic = isArabic,
+            onSave = vm::saveExpense,
+            onDelete = { e -> vm.deleteExpense(e) },
+            onDismiss = {
+                showAddExpense = false
+                editingExpense = null
+            }
+        )
+    }
+
+    if (showTransfer) {
+        TransferSheet(
+            accounts = accounts,
+            defaultFromId = homeState.selectedAccountId,
+            onTransfer = { from, to, amt, date, note ->
+                vm.transfer(from, to, amt, date, note)
+                scope.launch { snackbarHostState.showSnackbar(transferDoneMsg) }
+            },
+            onDismiss = { showTransfer = false }
+        )
+    }
+
+    if (smsInitialText != null) {
+        SmsImportSheet(
+            initialText = smsInitialText.orEmpty(),
+            accounts = accounts,
+            isArabic = isArabic,
+            onPreview = vm::previewSms,
+            onSaveRows = vm::saveSmsRows,
+            onResult = { res ->
+                scope.launch {
+                    val msg = if (res.skippedDuplicates > 0) {
+                        ctx.getString(R.string.sms_saved_with_dups, res.saved, res.skippedDuplicates)
+                    } else {
+                        ctx.getString(R.string.sms_saved_msg, res.saved)
+                    }
+                    snackbarHostState.showSnackbar(msg)
+                }
+            },
+            onDismiss = { smsInitialText = null }
+        )
+    }
+
+    if (showPendingInbox) {
+        PendingInboxSheet(
+            items = homeState.pending,
+            accounts = accounts,
+            isArabic = isArabic,
+            onApprove = vm::approvePending,
+            onDismissItem = vm::dismissPending,
+            onClearAll = vm::clearAllPending,
+            onDismiss = { showPendingInbox = false }
+        )
+    }
+
+    installmentsAccount?.let { acc ->
+        InstallmentsSheet(
+            account = acc,
+            installments = planState.installments.filter { it.accountId == acc.id },
+            isArabic = isArabic,
+            onSave = vm::saveInstallment,
+            onDelete = vm::deleteInstallment,
+            onPayOneMonth = vm::payOneInstallmentMonth,
+            onDismiss = { installmentsAccount = null }
+        )
+    }
+
+    if (showAddBudget || editingBudget != null) {
+        BudgetEditDialog(
+            initial = editingBudget,
+            accounts = accounts,
+            isArabic = isArabic,
+            onSave = vm::saveBudget,
+            onDelete = vm::deleteBudget,
+            onDismiss = {
+                showAddBudget = false
+                editingBudget = null
+            }
+        )
+    }
+
+    if (showAddSub || editingSub != null) {
+        SubscriptionEditDialog(
+            initial = editingSub,
+            accounts = accounts,
+            onSave = vm::saveSubscription,
+            onDelete = vm::deleteSubscription,
+            onDismiss = {
+                showAddSub = false
+                editingSub = null
+            }
+        )
+    }
+
+    if (showSettings) {
+        SettingsSheet(
+            isArabic = isArabic,
+            darkMode = darkMode,
+            onToggleDarkMode = onToggleDarkMode,
+            onChangeLanguage = onChangeLanguage,
+            onImportJson = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            onExportJson = { exportJsonLauncher.launch("safi-backup-${LocalDate.now()}.json") },
+            onExportCsv = { exportCsvLauncher.launch("safi-expenses-${LocalDate.now()}.csv") },
+            onDismiss = { showSettings = false }
+        )
+    }
+}

@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">صافي</string>
+
+    <!-- Bottom navigation (2 tabs only) -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_plan">التخطيط</string>
+
+    <!-- Common -->
+    <string name="currency_egp">ج.م</string>
+    <string name="save">حفظ</string>
+    <string name="cancel">إلغاء</string>
+    <string name="delete">حذف</string>
+    <string name="edit">تعديل</string>
+    <string name="add">إضافة</string>
+    <string name="close">إغلاق</string>
+    <string name="undo">تراجع</string>
+    <string name="confirm">تأكيد</string>
+    <string name="today">اليوم</string>
+    <string name="yesterday">أمس</string>
+    <string name="all_accounts">كل الحسابات</string>
+
+    <!-- Home screen -->
+    <string name="action_add">إضافة</string>
+    <string name="action_transfer">تحويل</string>
+    <string name="action_sms">من رسالة</string>
+    <string name="income_label">دخل</string>
+    <string name="expense_label">صرف</string>
+    <string name="recent_activity">العمليات</string>
+    <string name="search_hint">ابحث بالتاجر أو الملاحظة أو التصنيف…</string>
+    <string name="empty_activity_title">لا توجد عمليات بعد</string>
+    <string name="empty_activity_sub">أضف عملية يدويًا، الصق رسالة بنك، أو استورد نسختك الاحتياطية من الإعدادات.</string>
+    <string name="pending_banner_one">عملية بنكية جديدة للمراجعة</string>
+    <string name="pending_banner_many">%1$d عمليات بنكية جديدة للمراجعة</string>
+    <string name="deleted_expense_msg">تم حذف العملية</string>
+    <string name="tap_to_toggle_privacy">اضغط على الرصيد لإخفاء أو إظهار الأرقام</string>
+
+    <!-- Accounts -->
+    <string name="accounts_title">الحسابات</string>
+    <string name="add_account">إضافة حساب</string>
+    <string name="edit_account">تعديل الحساب</string>
+    <string name="account_name">اسم الحساب</string>
+    <string name="account_bank">البنك (اختياري)</string>
+    <string name="account_kind">النوع</string>
+    <string name="kind_debit">خصم مباشر</string>
+    <string name="kind_credit">كريديت كارد</string>
+    <string name="kind_wallet">محفظة</string>
+    <string name="account_last4">آخر 4 أرقام</string>
+    <string name="account_linked_last4">آخر 4 أرقام بطاقة مرتبطة (اختياري)</string>
+    <string name="opening_balance">الرصيد الافتتاحي (ج.م)</string>
+    <string name="statement_day">يوم إصدار الكشف (1-31)</string>
+    <string name="statement_due_day">يوم السداد (1-31)</string>
+    <string name="delete_account_confirm">حذف هذا الحساب وكل عملياته؟</string>
+    <string name="credit_used">مستحق الكشف</string>
+    <string name="available_balance">الرصيد</string>
+
+    <!-- Add / Edit Expense -->
+    <string name="add_transaction">عملية جديدة</string>
+    <string name="edit_transaction">تعديل العملية</string>
+    <string name="type_expense">مصروف</string>
+    <string name="type_income">دخل</string>
+    <string name="amount_label">المبلغ (ج.م)</string>
+    <string name="category_label">التصنيف</string>
+    <string name="account_label">الحساب</string>
+    <string name="note_label">التاجر / ملاحظة</string>
+    <string name="date_label">التاريخ (YYYY-MM-DD)</string>
+    <string name="invalid_amount">أدخل مبلغًا صحيحًا</string>
+
+    <!-- Internal Transfer -->
+    <string name="transfer_title">تحويل بين الحسابات</string>
+    <string name="from_account">من حساب</string>
+    <string name="to_account">إلى حساب</string>
+    <string name="transfer_note_hint">ملاحظة (اختياري)</string>
+    <string name="transfer_same_account">اختر حسابين مختلفين</string>
+    <string name="transfer_done">تم تسجيل التحويل</string>
+    <string name="transfer_need_two_accounts">أضف حسابين على الأقل للتحويل بينهما.</string>
+
+    <!-- SMS Import -->
+    <string name="sms_title">استيراد من رسالة بنك</string>
+    <string name="sms_hint">الصق رسالة بنك أو أكثر هنا…</string>
+    <string name="sms_preview_empty">الصق رسالة البنك بالأعلى لمعاينتها</string>
+    <string name="sms_unparsed">لم نتمكن من قراءة المبلغ من هذه الرسالة</string>
+    <string name="sms_duplicate">مسجلة بالفعل</string>
+    <string name="sms_choose_account">اختر الحساب</string>
+    <string name="sms_save_count">حفظ (%1$d)</string>
+    <string name="sms_saved_msg">تم حفظ %1$d عملية</string>
+    <string name="sms_saved_with_dups">تم حفظ %1$d وتخطي %2$d مكررة</string>
+    <string name="sms_link_digits">تذكّر الأرقام %1$s لهذا الحساب</string>
+
+    <!-- Pending Bank Inbox -->
+    <string name="pending_title">رسائل البنوك الملتقطة</string>
+    <string name="pending_empty">لا توجد رسائل معلقة</string>
+    <string name="pending_approve">حفظ</string>
+    <string name="pending_dismiss">تجاهل</string>
+    <string name="pending_clear_all">مسح الكل</string>
+
+    <!-- Plan Screen -->
+    <string name="plan_title">التخطيط</string>
+    <string name="credit_statement_title">كشف الكريديت</string>
+    <string name="due_on_date">يستحق %1$s</string>
+    <string name="mark_paid">اتدفع</string>
+    <string name="paid_badge">اتدفع ✓</string>
+    <string name="active_installments">الأقساط النشطة</string>
+    <string name="installments_count_fmt">%1$d نشط · %2$s/شهر</string>
+    <string name="no_installments">لا توجد أقساط نشطة</string>
+    <string name="add_installment">إضافة قسط</string>
+    <string name="installment_item">اسم السلعة</string>
+    <string name="installment_monthly">القسط الشهري (ج.م)</string>
+    <string name="installment_months">عدد الشهور</string>
+    <string name="installment_paid_months">الشهور المدفوعة</string>
+    <string name="installment_progress_fmt">دُفع %1$d من %2$d</string>
+    <string name="record_installment_payment">دفع شهر</string>
+
+    <!-- Budgets -->
+    <string name="budgets_title">الميزانيات</string>
+    <string name="add_budget">إضافة ميزانية</string>
+    <string name="edit_budget">تعديل الميزانية</string>
+    <string name="monthly_limit">الحد الشهري (ج.م)</string>
+    <string name="no_budgets">لا توجد ميزانيات</string>
+    <string name="budget_progress_fmt">%1$s من %2$s</string>
+
+    <!-- Subscriptions -->
+    <string name="subscriptions_title">الاشتراكات</string>
+    <string name="add_subscription">إضافة اشتراك</string>
+    <string name="edit_subscription">تعديل الاشتراك</string>
+    <string name="sub_name">اسم الاشتراك</string>
+    <string name="sub_cycle_monthly">شهري</string>
+    <string name="sub_cycle_yearly">سنوي</string>
+    <string name="sub_next_date">التجديد القادم (YYYY-MM-DD)</string>
+    <string name="no_subscriptions">لا توجد اشتراكات</string>
+    <string name="renews_today">يتجدد اليوم</string>
+    <string name="renews_in_days">بعد %1$d يوم</string>
+    <string name="renews_overdue">متأخر %1$d يوم</string>
+    <string name="mark_renewed">تم التجديد</string>
+
+    <!-- Settings -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_auto_capture">الالتقاط التلقائي لإشعارات البنوك</string>
+    <string name="settings_auto_capture_on">مفعّل — يتم التقاط إشعارات البنوك</string>
+    <string name="settings_auto_capture_off">اضغط لمنح صلاحية قراءة الإشعارات</string>
+    <string name="settings_restricted_hint">أندرويد 13+: لو الصلاحية مقفولة، افتح معلومات التطبيق ← ⋮ ← السماح بالإعدادات المقيدة أولاً.</string>
+    <string name="settings_biometric">قفل التطبيق (بصمة / رمز)</string>
+    <string name="settings_dark_mode">الوضع الداكن</string>
+    <string name="settings_language">اللغة</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_english">English</string>
+    <string name="settings_backup_section">البيانات والنسخ الاحتياطي</string>
+    <string name="settings_import_json">استيراد نسخة احتياطية (صافي أو WalletWise)</string>
+    <string name="settings_export_json">تصدير نسخة احتياطية JSON</string>
+    <string name="settings_export_csv">تصدير جدول Excel CSV</string>
+    <string name="settings_updates_section">التطبيق</string>
+    <string name="settings_check_update">التحقق من التحديثات</string>
+    <string name="settings_version_fmt">صافي v%1$s</string>
+    <string name="import_success">تم استيراد النسخة (%1$d حساب، %2$d عملية)</string>
+    <string name="import_failed">ملف النسخة الاحتياطية غير صالح</string>
+    <string name="export_success">تم حفظ النسخة الاحتياطية</string>
+    <string name="export_failed">تعذر التصدير</string>
+
+    <!-- Updates & Biometric -->
+    <string name="update_checking">جاري التحقق من التحديثات…</string>
+    <string name="update_up_to_date">لديك أحدث إصدار</string>
+    <string name="update_available_title">يتوفر تحديث جديد (%1$s)</string>
+    <string name="update_download">تحميل وتثبيت</string>
+    <string name="update_downloading">جاري تحميل التحديث…</string>
+    <string name="update_error">تعذر التحقق من التحديثات</string>
+    <string name="update_allow_install">اسمح بتثبيت التحديثات من تطبيق صافي</string>
+    <string name="biometric_title">فتح صافي</string>
+    <string name="biometric_subtitle">تحقق من هويتك لعرض بياناتك المالية</string>
+    <string name="biometric_unlock_btn">فتح</string>
+
+    <!-- Notification channel -->
+    <string name="notif_channel_bank">إشعارات البنوك</string>
+    <string name="notif_channel_bank_desc">تنبيهات فورية عند التقاط عملية بنكية جديدة</string>
+    <string name="notif_title_out">مصروف · %1$s</string>
+    <string name="notif_title_in">دخل · %1$s</string>
+    <string name="notif_action_save">حفظ ✓</string>
+    <string name="notif_action_dismiss">تجاهل</string>
+</resources>
