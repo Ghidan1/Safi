@@ -1,6 +1,7 @@
 package com.ahmed.safi.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -30,7 +32,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -86,12 +88,12 @@ fun HomeScreen(
     val cs = MaterialTheme.colorScheme
     var showSearch by remember { mutableStateOf(false) }
 
-    val accountMap = remember(state.accounts) {
-        state.accounts.associate { it.account.id to it.account.displayLabel() }
-    }
-    // Debit & Wallet accounts first, Credit cards cleanly separated below
+    // Debit & Wallet accounts first, Credit cards cleanly separated after
     val orderedAccounts = remember(state.accounts) {
         state.accounts.sortedBy { if (it.account.kind == "credit") 1 else 0 }
+    }
+    val totalCash = remember(state.accounts) {
+        state.accounts.filter { it.account.kind != "credit" }.sumOf { it.balance }
     }
     val grouped = remember(state.expenses) {
         state.expenses.groupBy { it.date }.toList()
@@ -103,12 +105,12 @@ fun HomeScreen(
             .background(cs.background),
         contentPadding = PaddingValues(bottom = 104.dp)
     ) {
-        // ─── Top Bar: Safi Title + Settings Gear ─────────────
+        // ─── Top Bar: Safi Title + Add Account (+) & Settings Gear ──
         item(key = "topbar") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
+                    .padding(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -117,67 +119,34 @@ fun HomeScreen(
                     style = MaterialTheme.typography.headlineSmall,
                     color = cs.onBackground
                 )
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = stringResource(R.string.settings_title),
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-        }
-
-        // ─── Instant Horizontal Account Pill Strip ───────────
-        item(key = "account_pills") {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                item(key = "pill_all") {
-                    AccountChipPill(
-                        label = stringResource(R.string.all_short),
-                        selected = state.selectedAccountId == -1L,
-                        onClick = { onSelectAccount(-1L) }
-                    )
-                }
-                items(items = orderedAccounts, key = { "pill_${it.account.id}" }) { acc ->
-                    AccountChipPill(
-                        label = acc.account.displayLabel(),
-                        selected = state.selectedAccountId == acc.account.id,
-                        onClick = { onSelectAccount(acc.account.id) }
-                    )
-                }
-                item(key = "pill_manage") {
-                    Surface(
-                        onClick = onOpenAccountPicker,
-                        shape = RoundedCornerShape(20.dp),
-                        color = cs.surfaceVariant
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Tune,
-                                contentDescription = stringResource(R.string.accounts_title),
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onOpenAccountPicker) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = stringResource(R.string.accounts_title),
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.settings_title),
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
         }
 
-        // ─── Floating Hero Balance (NO box!) ─────────────────
+        // ─── Floating Hero Balance (generous breathing room, NO box) ──
         item(key = "hero") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onTogglePrivacy)
-                    .padding(horizontal = 24.dp, vertical = 18.dp),
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (state.isCreditSelected) {
@@ -197,7 +166,7 @@ fun HomeScreen(
                         hideAmounts = hideAmounts
                     ),
                     style = MaterialTheme.typography.displayMedium.copy(
-                        fontSize = 40.sp,
+                        fontSize = 42.sp,
                         letterSpacing = (-0.5).sp
                     ),
                     color = cs.onBackground,
@@ -293,101 +262,33 @@ fun HomeScreen(
             }
         }
 
-        // ─── Clean Organized Accounts Summary (only in "All" view) ──
-        if (state.selectedAccountId == -1L && orderedAccounts.isNotEmpty()) {
-            item(key = "your_accounts_card") {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.your_accounts),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = cs.surface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            orderedAccounts.forEachIndexed { idx, item ->
-                                val isCredit = item.account.kind == "credit"
-                                val kindText = when (item.account.kind) {
-                                    "credit" -> stringResource(R.string.kind_credit)
-                                    "wallet" -> stringResource(R.string.kind_wallet)
-                                    else -> stringResource(R.string.kind_debit)
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSelectAccount(item.account.id) }
-                                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isCredit) SafiAmber else SafiMint)
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = item.account.displayLabel(),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.Medium,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (isCredit) {
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = SafiAmber.copy(alpha = 0.16f)
-                                            ) {
-                                                Text(
-                                                    text = stringResource(R.string.due_short),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = SafiAmber,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        } else {
-                                            Text(
-                                                text = kindText,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = cs.onSurfaceVariant,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = formatEgp(item.balance, isArabic, hideAmounts = hideAmounts),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isCredit && item.balance > 0L) SafiAmber else cs.onSurface
-                                    )
-                                }
-                                if (idx < orderedAccounts.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        thickness = 0.5.dp,
-                                        color = cs.outline.copy(alpha = 0.6f)
-                                    )
-                                }
-                            }
-                        }
-                    }
+        // ─── Horizontal Mini Account Tiles (Design #2: zero duplication) ──
+        item(key = "account_mini_tiles") {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item(key = "tile_all") {
+                    MiniAccountTile(
+                        title = stringResource(R.string.all_short),
+                        amount = formatEgp(totalCash, isArabic, hideAmounts = hideAmounts),
+                        dotColor = SafiMint,
+                        amountColor = cs.onSurface,
+                        selected = state.selectedAccountId == -1L,
+                        onClick = { onSelectAccount(-1L) }
+                    )
+                }
+                items(items = orderedAccounts, key = { "tile_${it.account.id}" }) { item ->
+                    val isCredit = item.account.kind == "credit"
+                    val shortTitle = compactAccountTitle(item.account.displayLabel())
+                    MiniAccountTile(
+                        title = shortTitle,
+                        amount = formatEgp(item.balance, isArabic, hideAmounts = hideAmounts),
+                        dotColor = if (isCredit) SafiAmber else SafiMint,
+                        amountColor = if (isCredit && item.balance > 0L) SafiAmber else cs.onSurface,
+                        selected = state.selectedAccountId == item.account.id,
+                        onClick = { onSelectAccount(item.account.id) }
+                    )
                 }
             }
         }
@@ -396,7 +297,7 @@ fun HomeScreen(
         if (state.selectedAccountId != -1L) {
             item(key = "activity_header") {
                 Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -513,26 +414,60 @@ fun HomeScreen(
 }
 
 @Composable
-private fun AccountChipPill(
-    label: String,
+private fun MiniAccountTile(
+    title: String,
+    amount: String,
+    dotColor: Color,
+    amountColor: Color,
     selected: Boolean,
     onClick: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) cs.primary else cs.surfaceVariant
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surface,
+        border = if (selected) BorderStroke(1.5.dp, cs.onBackground) else BorderStroke(0.5.dp, cs.outline.copy(alpha = 0.6f)),
+        modifier = Modifier.widthIn(min = 128.dp, max = 180.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-        )
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) cs.onSurface else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = amount,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = amountColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
+
+private fun compactAccountTitle(label: String): String =
+    label.replace("البنك الأهلي المصري", "الأهلي")
+        .replace("National Bank of Egypt", "NBE")
+        .trim()
 
 @Composable
 private fun CircularAction(
