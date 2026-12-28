@@ -20,6 +20,7 @@ class SafiRepository(private val dao: SafiDao) {
     fun statementPaymentsFlow(): Flow<List<StatementPayment>> = dao.statementPaymentsFlow()
     fun pendingFlow(): Flow<List<PendingTransaction>> = dao.pendingFlow()
     fun linkedDigitsFlow(): Flow<List<LinkedDigit>> = dao.linkedDigitsFlow()
+    fun debtsFlow(): Flow<List<DebtItem>> = dao.debtsFlow()
 
     // ─── Accounts ────────────────────────────────────────────
     suspend fun addAccount(account: Account): Long = dao.insertAccount(account)
@@ -247,6 +248,14 @@ class SafiRepository(private val dao: SafiDao) {
         }
     }
 
+    suspend fun saveDebt(debt: DebtItem) {
+        if (debt.id == 0L) dao.insertDebt(debt) else dao.updateDebt(debt)
+    }
+
+    suspend fun deleteDebt(debt: DebtItem) = dao.deleteDebt(debt)
+
+    suspend fun toggleDebtSettled(debt: DebtItem) = dao.updateDebt(debt.copy(settled = !debt.settled))
+
     // ─── Backup Export & Import (Safi + WalletWise) ──────────
     suspend fun exportJson(): String = withContext(Dispatchers.IO) {
         val root = JSONObject().apply {
@@ -358,6 +367,19 @@ class SafiRepository(private val dao: SafiDao) {
                         put("amount", sp.amount)
                         put("paidDate", sp.paidDate)
                         put("createdAt", sp.createdAt)
+                    })
+                }
+            })
+            put("debts", JSONArray().apply {
+                dao.getAllDebts().forEach { d ->
+                    put(JSONObject().apply {
+                        put("personName", d.personName)
+                        put("amount", d.amount)
+                        put("kind", d.kind)
+                        put("note", d.note)
+                        put("dueDate", d.dueDate)
+                        put("settled", d.settled)
+                        put("createdAt", d.createdAt)
                     })
                 }
             })
@@ -609,6 +631,26 @@ fun parseImportJson(json: String): ImportData? {
             }
         }
 
+        val debts = mutableListOf<DebtItem>()
+        root.optJSONArray("debts")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val person = o.optString("personName", "").trim()
+                val amount = money(o, "amount")
+                if (person.isNotBlank() && amount > 0L) {
+                    debts += DebtItem(
+                        personName = person,
+                        amount = amount,
+                        kind = if (o.optString("kind") == "borrowed") "borrowed" else "lent",
+                        note = o.optString("note", ""),
+                        dueDate = o.optString("dueDate", ""),
+                        settled = o.optBoolean("settled", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    )
+                }
+            }
+        }
+
         if (accountsById.isEmpty()) return null
         ImportData(
             accounts = accountsById.values.toList(),
@@ -619,7 +661,8 @@ fun parseImportJson(json: String): ImportData? {
             merchantRules = rules,
             linkedDigits = linkedDigits.filter { it.accountId in accountsById },
             pending = pending,
-            statementPayments = statementPayments.filter { it.accountId in accountsById }
+            statementPayments = statementPayments.filter { it.accountId in accountsById },
+            debts = debts
         )
     } catch (_: Exception) {
         null

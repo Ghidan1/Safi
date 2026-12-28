@@ -1092,6 +1092,105 @@ fun InstallmentsSheet(
     }
 }
 
+// ─── 6b. Debt Edit Dialog (ليك وعليك) ────────────────────────
+@Composable
+fun DebtEditDialog(
+    initial: com.ahmed.safi.data.DebtItem?,
+    onSave: (com.ahmed.safi.data.DebtItem) -> Unit,
+    onDelete: ((com.ahmed.safi.data.DebtItem) -> Unit)?,
+    onDismiss: () -> Unit
+) {
+    var person by remember { mutableStateOf(initial?.personName.orEmpty()) }
+    var amountStr by remember { mutableStateOf(initial?.let { piastersToInput(it.amount) } ?: "") }
+    var kind by remember { mutableStateOf(initial?.kind ?: "lent") }
+    var note by remember { mutableStateOf(initial?.note.orEmpty()) }
+    var dueDate by remember { mutableStateOf(initial?.dueDate.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (initial == null) R.string.add_debt else R.string.edit_debt)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = kind == "lent",
+                        onClick = { kind = "lent" },
+                        label = { Text(stringResource(R.string.debt_lent)) }
+                    )
+                    FilterChip(
+                        selected = kind == "borrowed",
+                        onClick = { kind = "borrowed" },
+                        label = { Text(stringResource(R.string.debt_borrowed)) }
+                    )
+                }
+                OutlinedTextField(
+                    value = person,
+                    onValueChange = { person = it },
+                    label = { Text(stringResource(R.string.debt_person)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = amountStr,
+                    onValueChange = { amountStr = it },
+                    label = { Text(stringResource(R.string.amount_label)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text(stringResource(R.string.debt_note)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = dueDate,
+                    onValueChange = { dueDate = it },
+                    label = { Text(stringResource(R.string.debt_due_date)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (initial != null && onDelete != null) {
+                    TextButton(
+                        onClick = { onDelete(initial); onDismiss() },
+                        colors = ButtonDefaults.textButtonColors(contentColor = SafiCoral)
+                    ) { Text(stringResource(R.string.delete)) }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val amt = parseMoneyToPiasters(amountStr) ?: return@Button
+                if (person.isBlank() || amt <= 0L) return@Button
+                val safeDue = dueDate.trim().takeIf { it.isNotBlank() }?.let {
+                    runCatching { LocalDate.parse(it).toString() }.getOrDefault(it)
+                } ?: ""
+                onSave(
+                    com.ahmed.safi.data.DebtItem(
+                        id = initial?.id ?: 0L,
+                        personName = person.trim(),
+                        amount = amt,
+                        kind = kind,
+                        note = note.trim(),
+                        dueDate = safeDue,
+                        settled = initial?.settled ?: false,
+                        createdAt = initial?.createdAt ?: System.currentTimeMillis()
+                    )
+                )
+                onDismiss()
+            }) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
+    )
+}
+
 // ─── 7. Budget Edit Dialog ───────────────────────────────────
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

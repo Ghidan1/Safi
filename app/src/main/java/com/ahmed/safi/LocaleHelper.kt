@@ -12,6 +12,7 @@ object AppPrefs {
     private const val KEY_DARK = "dark_mode"
     private const val KEY_BIOMETRIC = "biometric_lock"
     private const val KEY_SELECTED_ACCOUNT = "selected_account_id"
+    private const val KEY_LAST_UPDATE_CHECK = "last_update_check_ms"
 
     fun getLanguage(ctx: Context): String =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LANG, "ar") ?: "ar"
@@ -39,6 +40,13 @@ object AppPrefs {
 
     fun setSelectedAccountId(ctx: Context, id: Long) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SELECTED_ACCOUNT, id).apply()
+    }
+
+    fun getLastUpdateCheckMs(ctx: Context): Long =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_UPDATE_CHECK, 0L)
+
+    fun setLastUpdateCheckMs(ctx: Context, ms: Long) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_UPDATE_CHECK, ms).apply()
     }
 }
 

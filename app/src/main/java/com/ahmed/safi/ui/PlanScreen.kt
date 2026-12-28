@@ -1,5 +1,6 @@
 package com.ahmed.safi.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.material.icons.filled.SouthWest
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,17 +37,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ahmed.safi.R
 import com.ahmed.safi.data.Account
 import com.ahmed.safi.data.Budget
+import com.ahmed.safi.data.DebtItem
 import com.ahmed.safi.data.Subscription
 import com.ahmed.safi.displayCategory
 import com.ahmed.safi.formatEgp
@@ -61,18 +73,31 @@ fun PlanScreen(
     onEditBudget: (Budget) -> Unit,
     onAddSubscription: () -> Unit,
     onEditSubscription: (Subscription) -> Unit,
-    onRenewSubscription: (Subscription) -> Unit
+    onRenewSubscription: (Subscription) -> Unit,
+    onAddDebt: () -> Unit,
+    onEditDebt: (DebtItem) -> Unit,
+    onToggleDebtSettled: (DebtItem) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val hideAmounts = LocalHideAmounts.current
     val locale = if (isArabic) Locale("ar") else Locale.ENGLISH
+
+    // Collapsible accordion states (collapsed by default to keep Plan ultra-clean)
+    var budgetsExpanded by rememberSaveable { mutableStateOf(false) }
+    var subsExpanded by rememberSaveable { mutableStateOf(false) }
+    var debtsExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val subsTotal = state.subscriptions.sumOf { it.amount }
+    val activeDebts = state.debts.filter { !it.settled }
+    val lentTotal = activeDebts.filter { it.kind == "lent" }.sumOf { it.amount }
+    val borrowedTotal = activeDebts.filter { it.kind == "borrowed" }.sumOf { it.amount }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(cs.background),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // ─── Bold Title ──────────────────────────────────────
         item(key = "plan_title") {
@@ -80,7 +105,7 @@ fun PlanScreen(
                 text = stringResource(R.string.plan_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = cs.onBackground,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
             )
         }
 
@@ -101,106 +126,277 @@ fun PlanScreen(
             }
         }
 
-        // ─── Budgets (Thin 4dp bars, no heavy boxes) ─────────
-        item(key = "budgets_header") {
+        // ─── Accordion 1: Budgets ────────────────────────────
+        item(key = "accordion_budgets") {
+            val subtitle = if (state.budgets.isEmpty()) {
+                stringResource(R.string.no_budgets)
+            } else {
+                stringResource(R.string.budgets_count_fmt, state.budgets.size)
+            }
+            AccordionCard(
+                title = stringResource(R.string.budgets_title),
+                subtitle = subtitle,
+                expanded = budgetsExpanded,
+                onToggle = { budgetsExpanded = !budgetsExpanded },
+                onAdd = onAddBudget
+            ) {
+                if (state.budgets.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.no_budgets),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        state.budgets.forEach { item ->
+                            BudgetProgressRow(
+                                item = item,
+                                isArabic = isArabic,
+                                hideAmounts = hideAmounts,
+                                onClick = { onEditBudget(item.budget) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // ─── Accordion 2: Subscriptions ──────────────────────
+        item(key = "accordion_subs") {
+            val subtitle = if (state.subscriptions.isEmpty()) {
+                stringResource(R.string.no_subscriptions)
+            } else {
+                stringResource(
+                    R.string.subs_count_fmt,
+                    state.subscriptions.size,
+                    formatEgp(subsTotal, isArabic, hideAmounts = hideAmounts)
+                )
+            }
+            AccordionCard(
+                title = stringResource(R.string.subscriptions_title),
+                subtitle = subtitle,
+                expanded = subsExpanded,
+                onToggle = { subsExpanded = !subsExpanded },
+                onAdd = onAddSubscription
+            ) {
+                if (state.subscriptions.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.no_subscriptions),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                } else {
+                    Column {
+                        state.subscriptions.forEachIndexed { idx, sub ->
+                            SubscriptionRow(
+                                sub = sub,
+                                today = state.today,
+                                isArabic = isArabic,
+                                hideAmounts = hideAmounts,
+                                onClick = { onEditSubscription(sub) },
+                                onRenew = { onRenewSubscription(sub) }
+                            )
+                            if (idx < state.subscriptions.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = cs.outline.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ─── Accordion 3: Debts (ليك وعليك) ──────────────────
+        item(key = "accordion_debts") {
+            val subtitle = if (activeDebts.isEmpty()) {
+                stringResource(R.string.no_debts)
+            } else {
+                stringResource(
+                    R.string.debts_summary_fmt,
+                    formatEgp(lentTotal, isArabic, withCurrency = false, hideAmounts = hideAmounts),
+                    formatEgp(borrowedTotal, isArabic, withCurrency = true, hideAmounts = hideAmounts)
+                )
+            }
+            AccordionCard(
+                title = stringResource(R.string.debts_title),
+                subtitle = subtitle,
+                expanded = debtsExpanded,
+                onToggle = { debtsExpanded = !debtsExpanded },
+                onAdd = onAddDebt
+            ) {
+                if (state.debts.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.no_debts),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                } else {
+                    Column {
+                        state.debts.forEachIndexed { idx, debt ->
+                            DebtRow(
+                                debt = debt,
+                                isArabic = isArabic,
+                                hideAmounts = hideAmounts,
+                                onClick = { onEditDebt(debt) },
+                                onToggleSettled = { onToggleDebtSettled(debt) }
+                            )
+                            if (idx < state.debts.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = cs.outline.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccordionCard(
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onAdd: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = cs.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onToggle),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.budgets_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cs.onBackground
-                )
-                IconButton(onClick = onAddBudget, modifier = Modifier.size(34.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onAdd, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = stringResource(R.string.add_budget),
+                        contentDescription = stringResource(R.string.add),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                 }
-            }
-        }
-
-        if (state.budgets.isEmpty()) {
-            item(key = "budgets_empty") {
-                Text(
-                    text = stringResource(R.string.no_budgets),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
+                Icon(
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-        } else {
-            itemsIndexed(
-                items = state.budgets,
-                key = { _, b -> "budget_${b.budget.id}" }
-            ) { _, item ->
-                BudgetProgressRow(
-                    item = item,
-                    isArabic = isArabic,
-                    hideAmounts = hideAmounts,
-                    onClick = { onEditBudget(item.budget) }
-                )
+
+            AnimatedVisibility(visible = expanded) {
+                Column {
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(thickness = 0.5.dp, color = cs.outline.copy(alpha = 0.6f))
+                    Spacer(Modifier.height(10.dp))
+                    content()
+                }
             }
         }
+    }
+}
 
-        // ─── Subscriptions (Quiet minimal rows) ──────────────
-        item(key = "subs_header") {
-            Row(
+@Composable
+private fun DebtRow(
+    debt: DebtItem,
+    isArabic: Boolean,
+    hideAmounts: Boolean,
+    onClick: () -> Unit,
+    onToggleSettled: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val isLent = debt.kind == "lent"
+    val accent = if (isLent) SafiMint else SafiCoral
+    val rowAlpha = if (debt.settled) 0.5f else 1f
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(rowAlpha)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isLent) Icons.Default.SouthWest else Icons.Default.NorthEast,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = debt.personName,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                textDecoration = if (debt.settled) TextDecoration.LineThrough else TextDecoration.None,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val kindLabel = stringResource(if (isLent) R.string.debt_lent else R.string.debt_borrowed)
+            val subParts = listOf(kindLabel, debt.note, debt.dueDate).filter { it.isNotBlank() }
+            Text(
+                text = subParts.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = formatEgp(debt.amount, isArabic, hideAmounts = hideAmounts),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = accent
+            )
+            Text(
+                text = stringResource(if (debt.settled) R.string.debt_settled else R.string.debt_mark_settled),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (debt.settled) SafiMint else cs.onSurfaceVariant,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.subscriptions_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cs.onBackground
-                )
-                IconButton(onClick = onAddSubscription, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = stringResource(R.string.add_subscription),
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-
-        if (state.subscriptions.isEmpty()) {
-            item(key = "subs_empty") {
-                Text(
-                    text = stringResource(R.string.no_subscriptions),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
-                )
-            }
-        } else {
-            itemsIndexed(
-                items = state.subscriptions,
-                key = { _, s -> "sub_${s.id}" }
-            ) { idx, sub ->
-                SubscriptionRow(
-                    sub = sub,
-                    today = state.today,
-                    isArabic = isArabic,
-                    hideAmounts = hideAmounts,
-                    onClick = { onEditSubscription(sub) },
-                    onRenew = { onRenewSubscription(sub) }
-                )
-                if (idx < state.subscriptions.lastIndex) {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = cs.outline.copy(alpha = 0.6f)
-                    )
-                }
-            }
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onToggleSettled)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -365,7 +561,7 @@ private fun BudgetProgressRow(
                 text = displayCategory(item.budget.category, isArabic),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = cs.onBackground
+                color = cs.onSurface
             )
             Text(
                 text = stringResource(
@@ -442,7 +638,7 @@ private fun SubscriptionRow(
                 text = sub.name,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
-                color = cs.onBackground,
+                color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -456,7 +652,7 @@ private fun SubscriptionRow(
             Text(
                 text = formatEgp(sub.amount, isArabic, hideAmounts = hideAmounts),
                 style = MaterialTheme.typography.titleSmall,
-                color = cs.onBackground
+                color = cs.onSurface
             )
             if (daysDiff != null && daysDiff <= 3) {
                 Text(

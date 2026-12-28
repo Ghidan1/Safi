@@ -180,6 +180,27 @@ interface SafiDao {
     @Query("DELETE FROM pending_transactions")
     suspend fun clearAllPending()
 
+    // ─── Debts (ليك وعليك) ──────────────────────────────────
+    @Query("SELECT * FROM debts ORDER BY settled ASC, createdAt DESC, id DESC")
+    fun debtsFlow(): Flow<List<DebtItem>>
+
+    @Query("SELECT * FROM debts ORDER BY settled ASC, createdAt DESC, id DESC")
+    suspend fun getAllDebts(): List<DebtItem>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDebt(debt: DebtItem): Long
+
+    @Update
+    suspend fun updateDebt(debt: DebtItem)
+
+    @Delete
+    suspend fun deleteDebt(debt: DebtItem)
+
+    @Query("DELETE FROM debts") suspend fun clearDebts()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDebts(items: List<DebtItem>)
+
     // ─── Atomic Backup Restore ───────────────────────────────
     @Query("DELETE FROM expenses") suspend fun clearExpenses()
     @Query("DELETE FROM budgets") suspend fun clearBudgets()
@@ -219,6 +240,7 @@ interface SafiDao {
         clearLinkedDigits()
         clearMerchantRules()
         clearAllPending()
+        clearDebts()
         clearAccounts()
 
         insertAccounts(data.accounts)
@@ -230,5 +252,6 @@ interface SafiDao {
         insertLinkedDigits(data.linkedDigits)
         insertPendingList(data.pending)
         insertStatementPayments(data.statementPayments)
+        insertDebts(data.debts)
     }
 }

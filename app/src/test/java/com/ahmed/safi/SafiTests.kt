@@ -160,4 +160,26 @@ class SafiTests {
         assertTrue(com.ahmed.safi.work.BankNotifHelper.isAllowedSmsPackage("com.android.mms", null))
         assertFalse(com.ahmed.safi.work.BankNotifHelper.isAllowedSmsPackage("com.google.android.gm", null))
     }
+
+    @Test
+    fun parseImportJson_parsesDebtsArray() {
+        val json = """
+            {
+              "app": "safi",
+              "version": 2,
+              "accounts": [{"id": 1, "name": "CIB", "kind": "debit", "last4": "5037"}],
+              "debts": [
+                {"personName": "محمد", "amount": 50000, "kind": "lent", "note": "سلفة", "settled": false},
+                {"personName": "كريم", "amount": 20000, "kind": "borrowed", "settled": true}
+              ]
+            }
+        """.trimIndent()
+        val imported = parseImportJson(json)
+        assertNotNull(imported)
+        assertEquals(2, imported!!.debts.size)
+        assertEquals("lent", imported.debts[0].kind)
+        assertEquals(50000L, imported.debts[0].amount)
+        assertEquals("borrowed", imported.debts[1].kind)
+        assertTrue(imported.debts[1].settled)
+    }
 }

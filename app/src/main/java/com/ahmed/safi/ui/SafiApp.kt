@@ -36,9 +36,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ahmed.safi.AppPrefs
+import com.ahmed.safi.AppUpdater
 import com.ahmed.safi.R
+import com.ahmed.safi.ReleaseInfo
 import com.ahmed.safi.data.Account
 import com.ahmed.safi.data.Budget
+import com.ahmed.safi.data.DebtItem
 import com.ahmed.safi.data.Expense
 import com.ahmed.safi.data.Subscription
 import com.ahmed.safi.widget.SafiWidgetIntents
@@ -84,6 +88,22 @@ fun SafiApp(
     var editingBudget by remember { mutableStateOf<Budget?>(null) }
     var showAddSub by remember { mutableStateOf(false) }
     var editingSub by remember { mutableStateOf<Subscription?>(null) }
+    var showAddDebt by remember { mutableStateOf(false) }
+    var editingDebt by remember { mutableStateOf<DebtItem?>(null) }
+    var autoUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var updatingInProgress by remember { mutableStateOf(false) }
+
+    // Silent background update check on launch (throttled to once every 6 hours)
+    LaunchedEffect(Unit) {
+        val now = System.currentTimeMillis()
+        val sixHoursMs = 6L * 60L * 60L * 1000L
+        if (now - AppPrefs.getLastUpdateCheckMs(ctx) >= sixHoursMs) {
+            AppPrefs.setLastUpdateCheckMs(ctx, now)
+            AppUpdater.checkLatest(ctx).onSuccess { rel ->
+                if (rel != null) autoUpdateRelease = rel
+            }
+        }
+    }
 
     // Open SMS sheet automatically if launched via Share or tapped Bank Notification
     LaunchedEffect(incomingSmsText) {
@@ -250,7 +270,10 @@ fun SafiApp(
                         onEditBudget = { editingBudget = it },
                         onAddSubscription = { showAddSub = true },
                         onEditSubscription = { editingSub = it },
-                        onRenewSubscription = vm::markSubscriptionRenewed
+                        onRenewSubscription = vm::markSubscriptionRenewed,
+                        onAddDebt = { showAddDebt = true },
+                        onEditDebt = { editingDebt = it },
+                        onToggleDebtSettled = vm::toggleDebtSettled
                     )
                 }
             }
@@ -365,6 +388,62 @@ fun SafiApp(
             onDismiss = {
                 showAddSub = false
                 editingSub = null
+            }
+        )
+    }
+
+    if (showAddDebt || editingDebt != null) {
+        DebtEditDialog(
+            initial = editingDebt,
+            onSave = vm::saveDebt,
+            onDelete = vm::deleteDebt,
+            onDismiss = {
+                showAddDebt = false
+                editingDebt = null
+            }
+        )
+    }
+
+    autoUpdateRelease?.let { rel ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { if (!updatingInProgress) autoUpdateRelease = null },
+            title = { Text(stringResource(R.string.update_available_title, rel.version)) },
+            text = {
+                Text(
+                    text = if (updatingInProgress) stringResource(R.string.update_downloading)
+                    else rel.notes.ifBlank { stringResource(R.string.update_download) },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    enabled = !updatingInProgress,
+                    onClick = {
+                        updatingInProgress = true
+                        scope.launch {
+                            AppUpdater.downloadAndInstall(ctx, rel.apkUrl).onSuccess { started ->
+                                updatingInProgress = false
+                                autoUpdateRelease = null
+                                if (!started) {
+                                    snackbarHostState.showSnackbar(ctx.getString(R.string.update_allow_install))
+                                }
+                            }.onFailure {
+                                updatingInProgress = false
+                                autoUpdateRelease = null
+                                snackbarHostState.showSnackbar(ctx.getString(R.string.update_error))
+                            }
+                        }
+                    }
+                ) {
+                    Text(stringResource(if (updatingInProgress) R.string.update_downloading else R.string.update_now))
+                }
+            },
+            dismissButton = {
+                if (!updatingInProgress) {
+                    androidx.compose.material3.TextButton(onClick = { autoUpdateRelease = null }) {
+                        Text(stringResource(R.string.later))
+                    }
+                }
             }
         )
     }

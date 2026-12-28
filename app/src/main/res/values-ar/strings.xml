@@ -180,6 +180,24 @@
     <string name="widget_credit_name">صافي · الكريديت</string>
     <string name="widget_no_credit">لا يوجد كريديت</string>
 
+    <!-- Debts (Lent / Borrowed) & Accordion Summaries -->
+    <string name="debts_title">ديون (ليك وعليك)</string>
+    <string name="add_debt">إضافة دين</string>
+    <string name="edit_debt">تعديل الدين</string>
+    <string name="debt_person">اسم الشخص</string>
+    <string name="debt_lent">ليك</string>
+    <string name="debt_borrowed">عليك</string>
+    <string name="debt_note">ملاحظة (اختياري)</string>
+    <string name="debt_due_date">تاريخ السداد (اختياري، YYYY-MM-DD)</string>
+    <string name="debt_settled">تم السداد ✓</string>
+    <string name="debt_mark_settled">تسديد</string>
+    <string name="no_debts">لا توجد ديون</string>
+    <string name="debts_summary_fmt">ليك %1$s · عليك %2$s</string>
+    <string name="budgets_count_fmt">%1$d نشط</string>
+    <string name="subs_count_fmt">%1$d · %2$s</string>
+    <string name="update_now">تحديث الآن</string>
+    <string name="later">لاحقًا</string>
+
     <!-- Notification channel -->
     <string name="notif_channel_bank">إشعارات البنوك</string>
     <string name="notif_channel_bank_desc">تنبيهات فورية عند التقاط عملية بنكية جديدة</string>

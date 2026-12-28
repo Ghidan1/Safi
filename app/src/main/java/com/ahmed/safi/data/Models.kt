@@ -229,6 +229,18 @@ data class StatementPayment(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "debts")
+data class DebtItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val personName: String,
+    val amount: Long, // piasters
+    val kind: String = "lent", // "lent" (ليك) | "borrowed" (عليك)
+    val note: String = "",
+    val dueDate: String = "", // optional yyyy-MM-dd
+    val settled: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 data class AccountTotals(
     val accountId: Long,
     val totalIn: Long,
@@ -249,5 +261,6 @@ data class ImportData(
     val merchantRules: List<MerchantRule>,
     val linkedDigits: List<LinkedDigit>,
     val pending: List<PendingTransaction>,
-    val statementPayments: List<StatementPayment>
+    val statementPayments: List<StatementPayment>,
+    val debts: List<DebtItem> = emptyList()
 )

@@ -180,6 +180,24 @@
     <string name="widget_credit_name">Safi · Credit Card</string>
     <string name="widget_no_credit">No credit card</string>
 
+    <!-- Debts (Lent / Borrowed) & Accordion Summaries -->
+    <string name="debts_title">Debts</string>
+    <string name="add_debt">Add Debt</string>
+    <string name="edit_debt">Edit Debt</string>
+    <string name="debt_person">Person Name</string>
+    <string name="debt_lent">Owed to me</string>
+    <string name="debt_borrowed">I owe</string>
+    <string name="debt_note">Note (optional)</string>
+    <string name="debt_due_date">Due date (optional, YYYY-MM-DD)</string>
+    <string name="debt_settled">Settled ✓</string>
+    <string name="debt_mark_settled">Settle</string>
+    <string name="no_debts">No active debts</string>
+    <string name="debts_summary_fmt">Owed %1$s · I owe %2$s</string>
+    <string name="budgets_count_fmt">%1$d active</string>
+    <string name="subs_count_fmt">%1$d · %2$s</string>
+    <string name="update_now">Update Now</string>
+    <string name="later">Later</string>
+
     <!-- Notification channel -->
     <string name="notif_channel_bank">Bank Alerts</string>
     <string name="notif_channel_bank_desc">Instant notifications when a bank transaction is captured</string>

@@ -7,6 +7,7 @@ import com.ahmed.safi.AppPrefs
 import com.ahmed.safi.data.Account
 import com.ahmed.safi.data.AppDatabase
 import com.ahmed.safi.data.Budget
+import com.ahmed.safi.data.DebtItem
 import com.ahmed.safi.data.Expense
 import com.ahmed.safi.data.INTERNAL_TRANSFER_CATEGORY
 import com.ahmed.safi.data.ImportData
@@ -64,6 +65,7 @@ data class PlanUiState(
     val creditStatements: List<CreditStatementItem> = emptyList(),
     val budgets: List<BudgetItem> = emptyList(),
     val subscriptions: List<Subscription> = emptyList(),
+    val debts: List<DebtItem> = emptyList(),
     val installments: List<Installment> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val today: LocalDate = LocalDate.now()
@@ -179,9 +181,9 @@ class SafiViewModel(app: Application) : AndroidViewModel(app) {
         repo.accountsFlow(),
         repo.allExpensesFlow(),
         repo.budgetsFlow(),
-        repo.subscriptionsFlow(),
+        combine(repo.subscriptionsFlow(), repo.debtsFlow()) { s, d -> s to d },
         combine(repo.installmentsFlow(), repo.statementPaymentsFlow(), _today) { i, sp, t -> Triple(i, sp, t) }
-    ) { accounts, expenses, budgets, subs, (installments, payments, today) ->
+    ) { accounts, expenses, budgets, (subs, debts), (installments, payments, today) ->
         val accMap = accounts.associateBy { it.id }
         val currentYm = YearMonth.from(today).toString()
 
@@ -225,6 +227,7 @@ class SafiViewModel(app: Application) : AndroidViewModel(app) {
             creditStatements = creditCards,
             budgets = budgetItems,
             subscriptions = subs,
+            debts = debts,
             installments = installments,
             accounts = accounts,
             today = today
@@ -282,6 +285,10 @@ class SafiViewModel(app: Application) : AndroidViewModel(app) {
         repo.markSubscriptionRenewed(sub)
         refreshWidgets()
     }
+
+    fun saveDebt(debt: DebtItem) = viewModelScope.launch { repo.saveDebt(debt) }
+    fun deleteDebt(debt: DebtItem) = viewModelScope.launch { repo.deleteDebt(debt) }
+    fun toggleDebtSettled(debt: DebtItem) = viewModelScope.launch { repo.toggleDebtSettled(debt) }
 
     fun saveInstallment(inst: Installment) = viewModelScope.launch {
         repo.saveInstallment(inst)
