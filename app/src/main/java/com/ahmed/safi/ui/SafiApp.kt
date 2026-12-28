@@ -405,23 +405,36 @@ fun SafiApp(
     }
 
     autoUpdateRelease?.let { rel ->
+        var downloadPct by remember(rel.version) { mutableIntStateOf(0) }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { if (!updatingInProgress) autoUpdateRelease = null },
             title = { Text(stringResource(R.string.update_available_title, rel.version)) },
             text = {
-                Text(
-                    text = if (updatingInProgress) stringResource(R.string.update_downloading)
-                    else rel.notes.ifBlank { stringResource(R.string.update_download) },
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (updatingInProgress) "${stringResource(R.string.update_downloading)} $downloadPct%"
+                        else rel.notes.ifBlank { stringResource(R.string.update_download) },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (updatingInProgress) {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { downloadPct / 100f },
+                            color = SafiMint,
+                            trackColor = cs.surfaceVariant
+                        )
+                    }
+                }
             },
             confirmButton = {
                 androidx.compose.material3.Button(
                     enabled = !updatingInProgress,
                     onClick = {
                         updatingInProgress = true
+                        downloadPct = 0
                         scope.launch {
-                            AppUpdater.downloadAndInstall(ctx, rel.apkUrl).onSuccess { started ->
+                            AppUpdater.downloadAndInstall(ctx, rel.apkUrl) { pct ->
+                                downloadPct = pct
+                            }.onSuccess { started ->
                                 updatingInProgress = false
                                 autoUpdateRelease = null
                                 if (!started) {

@@ -42,8 +42,8 @@ object AppUpdater {
         runCatching {
             val conn = (URL(REPO_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 10_000
+                connectTimeout = 15_000
+                readTimeout = 15_000
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "Safi-Android")
             }
@@ -78,7 +78,34 @@ object AppUpdater {
         }
     }
 
-    suspend fun downloadAndInstall(ctx: Context, apkUrl: String): Result<Boolean> = withContext(Dispatchers.IO) {
+    private fun openWithRedirects(startUrl: String, maxHops: Int = 6): HttpURLConnection {
+        var current = startUrl
+        repeat(maxHops) {
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 20_000
+                readTimeout = 120_000
+                setRequestProperty("User-Agent", "Safi-Android")
+                setRequestProperty("Accept", "application/octet-stream")
+            }
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank()) error("Redirect without Location ($code)")
+                current = URL(URL(current), loc).toString()
+            } else {
+                return conn
+            }
+        }
+        error("Too many redirects")
+    }
+
+    suspend fun downloadAndInstall(
+        ctx: Context,
+        apkUrl: String,
+        onProgress: (Int) -> Unit = {}
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
                 withContext(Dispatchers.Main) {
@@ -94,16 +121,31 @@ object AppUpdater {
             val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
             val tmp = File(dir, "Safi.apk.tmp")
             val out = File(dir, "Safi.apk")
-            val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 15_000
-                readTimeout = 60_000
-                setRequestProperty("User-Agent", "Safi-Android")
-            }
+            if (tmp.exists()) tmp.delete()
+
+            val conn = openWithRedirects(apkUrl)
             try {
                 if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+                val total = conn.contentLengthLong
+                var downloaded = 0L
+                var lastPct = -1
+                val buf = ByteArray(16 * 1024)
                 conn.inputStream.use { input ->
-                    tmp.outputStream().use { output -> input.copyTo(output) }
+                    tmp.outputStream().use { output ->
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                            downloaded += read
+                            if (total > 0L) {
+                                val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                if (pct != lastPct) {
+                                    lastPct = pct
+                                    withContext(Dispatchers.Main) { onProgress(pct) }
+                                }
+                            }
+                        }
+                    }
                 }
             } finally {
                 conn.disconnect()

@@ -1385,6 +1385,8 @@ fun SettingsSheet(
     var biometricOn by remember { mutableStateOf(AppPrefs.isBiometricEnabled(ctx)) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var isDownloading by remember { mutableStateOf(false) }
+    var downloadPct by remember { mutableStateOf(0) }
     val versionName = remember { AppUpdater.installedVersion(ctx) }
 
     val checkingText = stringResource(R.string.update_checking)
@@ -1569,29 +1571,54 @@ fun SettingsSheet(
                     color = SafiMint.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.update_available_title, rel.version),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = SafiMint
-                        )
-                        TextButton(
-                            onClick = {
-                                updateStatus = downloadingText
-                                scope.launch {
-                                    AppUpdater.downloadAndInstall(ctx, rel.apkUrl).onSuccess { started ->
-                                        if (!started) updateStatus = allowInstallText
-                                    }.onFailure {
-                                        updateStatus = errorText
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_available_title, rel.version),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = SafiMint
+                            )
+                            TextButton(
+                                enabled = !isDownloading,
+                                onClick = {
+                                    isDownloading = true
+                                    downloadPct = 0
+                                    updateStatus = downloadingText
+                                    scope.launch {
+                                        AppUpdater.downloadAndInstall(ctx, rel.apkUrl) { pct ->
+                                            downloadPct = pct
+                                            updateStatus = "$downloadingText $pct%"
+                                        }.onSuccess { started ->
+                                            isDownloading = false
+                                            updateStatus = if (!started) allowInstallText else null
+                                        }.onFailure { err ->
+                                            isDownloading = false
+                                            updateStatus = "$errorText (${err.localizedMessage ?: ""})"
+                                        }
                                     }
                                 }
+                            ) {
+                                Text(
+                                    text = if (isDownloading) "$downloadPct%" else stringResource(R.string.update_download),
+                                    color = SafiMint,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                        ) {
-                            Text(stringResource(R.string.update_download), color = SafiMint, fontWeight = FontWeight.Bold)
+                        }
+                        if (isDownloading) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { downloadPct / 100f },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                color = SafiMint,
+                                trackColor = cs.surfaceVariant
+                            )
                         }
                     }
                 }
