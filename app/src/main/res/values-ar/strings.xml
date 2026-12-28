@@ -104,6 +104,7 @@
     <string name="installments_count_fmt">%1$d نشط · %2$s/شهر</string>
     <string name="no_installments">لا توجد أقساط نشطة</string>
     <string name="add_installment">إضافة قسط</string>
+    <string name="edit_installment">تعديل القسط</string>
     <string name="installment_item">اسم السلعة</string>
     <string name="installment_monthly">القسط الشهري (ج.م)</string>
     <string name="installment_months">عدد الشهور</string>

@@ -392,119 +392,119 @@ fun HomeScreen(
             }
         }
 
-        // ─── Activity Header + Search Toggle ─────────────────
-        item(key = "activity_header") {
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(R.string.recent_activity),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = cs.onBackground
-                    )
-                    IconButton(
-                        onClick = {
-                            showSearch = !showSearch
-                            if (!showSearch) onSearchChange("")
-                        },
-                        modifier = Modifier.size(36.dp)
+        // ─── Activity Feed (only when a specific account is selected) ──
+        if (state.selectedAccountId != -1L) {
+            item(key = "activity_header") {
+                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            imageVector = if (showSearch) Icons.Default.Close else Icons.Default.Search,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                        Text(
+                            text = stringResource(R.string.recent_activity),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = cs.onBackground
+                        )
+                        IconButton(
+                            onClick = {
+                                showSearch = !showSearch
+                                if (!showSearch) onSearchChange("")
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (showSearch) Icons.Default.Close else Icons.Default.Search,
+                                contentDescription = null,
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = showSearch) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchChange,
+                            placeholder = {
+                                Text(
+                                    stringResource(R.string.search_hint),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = cs.outline,
+                                unfocusedBorderColor = cs.outline,
+                                focusedContainerColor = cs.surface,
+                                unfocusedContainerColor = cs.surface
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 4.dp)
                         )
                     }
                 }
-                AnimatedVisibility(visible = showSearch) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        placeholder = {
-                            Text(
-                                stringResource(R.string.search_hint),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = cs.outline,
-                            unfocusedBorderColor = cs.outline,
-                            focusedContainerColor = cs.surface,
-                            unfocusedContainerColor = cs.surface
-                        ),
+            }
+
+            if (grouped.isEmpty()) {
+                item(key = "empty") {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 4.dp)
-                    )
-                }
-            }
-        }
-
-        // ─── Empty State ─────────────────────────────────────
-        if (grouped.isEmpty()) {
-            item(key = "empty") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 32.dp, vertical = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = stringResource(R.string.empty_activity_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = cs.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.empty_activity_sub),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.8f)
-                    )
-                }
-            }
-        } else {
-            // ─── Day-Grouped Hairline Activity List ──────────
-            grouped.forEach { (dateStr, dayExpenses) ->
-                item(key = "day_$dateStr") {
-                    Text(
-                        text = formatDayHeader(
-                            dateStr = dateStr,
-                            today = state.today,
-                            todayLabel = stringResource(R.string.today),
-                            yesterdayLabel = stringResource(R.string.yesterday),
-                            isArabic = isArabic
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp)
-                    )
-                }
-
-                itemsIndexed(
-                    items = dayExpenses,
-                    key = { _, e -> "exp_${e.id}" }
-                ) { idx, expense ->
-                    ExpenseRow(
-                        expense = expense,
-                        accountLabel = if (state.selectedAccountId == -1L) accountMap[expense.accountId].orEmpty() else "",
-                        isArabic = isArabic,
-                        hideAmounts = hideAmounts,
-                        onClick = { onEditExpense(expense) },
-                        onDelete = { onDeleteExpense(expense) }
-                    )
-                    if (idx < dayExpenses.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 74.dp, end = 20.dp),
-                            thickness = 0.5.dp,
-                            color = cs.outline.copy(alpha = 0.6f)
+                            .padding(horizontal = 32.dp, vertical = 48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = stringResource(R.string.empty_activity_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = cs.onSurfaceVariant
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.empty_activity_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            } else {
+                grouped.forEach { (dateStr, dayExpenses) ->
+                    item(key = "day_$dateStr") {
+                        Text(
+                            text = formatDayHeader(
+                                dateStr = dateStr,
+                                today = state.today,
+                                todayLabel = stringResource(R.string.today),
+                                yesterdayLabel = stringResource(R.string.yesterday),
+                                isArabic = isArabic
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp)
+                        )
+                    }
+
+                    itemsIndexed(
+                        items = dayExpenses,
+                        key = { _, e -> "exp_${e.id}" }
+                    ) { idx, expense ->
+                        ExpenseRow(
+                            expense = expense,
+                            accountLabel = "",
+                            isArabic = isArabic,
+                            hideAmounts = hideAmounts,
+                            onClick = { onEditExpense(expense) },
+                            onDelete = { onDeleteExpense(expense) }
+                        )
+                        if (idx < dayExpenses.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 74.dp, end = 20.dp),
+                                thickness = 0.5.dp,
+                                color = cs.outline.copy(alpha = 0.6f)
+                            )
+                        }
                     }
                 }
             }

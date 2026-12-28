@@ -147,4 +147,17 @@ class SafiTests {
         assertEquals(LocalDate.of(2027, 1, 15), p2.dueDate)
         assertEquals("2026-12", p2.statementMonth)
     }
+
+    @Test
+    fun bankNotifFilter_allowsOnlyDefaultSmsApp() {
+        val defaultSms = "com.google.android.apps.messaging"
+        assertTrue(com.ahmed.safi.work.BankNotifHelper.isAllowedSmsPackage(defaultSms, defaultSms))
+        assertFalse(com.ahmed.safi.work.BankNotifHelper.isAllowedSmsPackage("com.google.android.gm", defaultSms))
+        assertFalse(com.ahmed.safi.work.BankNotifHelper.isAllowedSmsPackage("com.microsoft.office.outlook", defaultSms))
+        assertFalse(com.ahmed.safi.work.BankNotifHelper.isAllowedSmsPackage("com.truecaller", defaultSms))
+        assertFalse(com.ahmed.safi.work.BankNotifHelper.isAllowedSmsPackage("com.truecaller", "com.truecaller"))
+        assertFalse(com.ahmed.safi.work.BankNotifHelper.isAllowedSmsPackage("com.whatsapp", defaultSms))
+        assertTrue(com.ahmed.safi.work.BankNotifHelper.isAllowedSmsPackage("com.android.mms", null))
+        assertFalse(com.ahmed.safi.work.BankNotifHelper.isAllowedSmsPackage("com.google.android.gm", null))
+    }
 }

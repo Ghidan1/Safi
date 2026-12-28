@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
@@ -43,6 +44,33 @@ object BankNotifHelper {
     const val EXTRA_REF = "reference"
     const val EXTRA_RAW = "raw_sms"
 
+    private val SYSTEM_SMS_PACKAGES = setOf(
+        "com.google.android.apps.messaging",
+        "com.android.mms",
+        "com.samsung.android.messaging",
+        "com.oneplus.mms",
+        "com.oplus.mms",
+        "com.coloros.mms",
+        "com.xiaomi.mms",
+        "com.miui.mms",
+        "com.huawei.message",
+        "com.sonyericsson.conversations",
+        "com.motorola.messaging"
+    )
+
+    /**
+     * Strictly allows ONLY the device's default SMS messaging app (never Gmail,
+     * Truecaller, WhatsApp, or any other app).
+     */
+    fun isAllowedSmsPackage(pkg: String?, defaultSmsPkg: String?): Boolean {
+        if (pkg.isNullOrBlank()) return false
+        if (pkg.contains("truecaller", ignoreCase = true)) return false
+        if (!defaultSmsPkg.isNullOrBlank()) {
+            return pkg == defaultSmsPkg
+        }
+        return pkg in SYSTEM_SMS_PACKAGES
+    }
+
     fun isEnabled(ctx: Context): Boolean {
         val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: return false
         val me = ComponentName(ctx, BankNotificationListener::class.java).flattenToString()
@@ -75,6 +103,8 @@ class BankNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
         if (sbn.packageName == packageName) return
+        val defaultSmsPkg = runCatching { Telephony.Sms.getDefaultSmsPackage(applicationContext) }.getOrNull()
+        if (!BankNotifHelper.isAllowedSmsPackage(sbn.packageName, defaultSmsPkg)) return
         val extras = sbn.notification?.extras ?: return
         val title = extras.getCharSequence("android.title")?.toString().orEmpty()
         val bigText = extras.getCharSequence("android.bigText")?.toString().orEmpty()

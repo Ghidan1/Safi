@@ -104,6 +104,7 @@
     <string name="installments_count_fmt">%1$d active · %2$s/mo</string>
     <string name="no_installments">No active installments</string>
     <string name="add_installment">Add Installment</string>
+    <string name="edit_installment">Edit Installment</string>
     <string name="installment_item">Item Name</string>
     <string name="installment_monthly">Monthly Amount (EGP)</string>
     <string name="installment_months">Total Months</string>

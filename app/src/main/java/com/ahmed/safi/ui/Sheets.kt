@@ -943,6 +943,7 @@ fun InstallmentsSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Installment?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -978,6 +979,7 @@ fun InstallmentsSheet(
             } else {
                 installments.forEach { inst ->
                     Surface(
+                        onClick = { editing = inst },
                         shape = RoundedCornerShape(16.dp),
                         color = cs.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
@@ -999,8 +1001,11 @@ fun InstallmentsSheet(
                                     Text(stringResource(R.string.record_installment_payment), color = SafiMint)
                                 }
                             }
+                            IconButton(onClick = { editing = inst }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit), tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            }
                             IconButton(onClick = { onDelete(inst) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = null, tint = SafiCoral, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), tint = SafiCoral, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1010,14 +1015,17 @@ fun InstallmentsSheet(
         }
     }
 
-    if (adding) {
-        var item by remember { mutableStateOf("") }
-        var monthly by remember { mutableStateOf("") }
-        var total by remember { mutableStateOf("12") }
-        var paid by remember { mutableStateOf("0") }
+    if (adding || editing != null) {
+        val current = editing
+        var item by remember(current?.id) { mutableStateOf(current?.itemName.orEmpty()) }
+        var monthly by remember(current?.id) { mutableStateOf(current?.let { piastersToInput(it.monthlyAmount) } ?: "") }
+        var total by remember(current?.id) { mutableStateOf((current?.totalMonths ?: 12).toString()) }
+        var paid by remember(current?.id) { mutableStateOf((current?.monthsPaid ?: 0).toString()) }
         AlertDialog(
-            onDismissRequest = { adding = false },
-            title = { Text(stringResource(R.string.add_installment)) },
+            onDismissRequest = { adding = false; editing = null },
+            title = {
+                Text(stringResource(if (current == null) R.string.add_installment else R.string.edit_installment))
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -1062,20 +1070,23 @@ fun InstallmentsSheet(
                         if (item.isBlank() || amt <= 0L) return@Button
                         onSave(
                             Installment(
-                                accountId = account.id,
+                                id = current?.id ?: 0L,
+                                accountId = current?.accountId ?: account.id,
                                 itemName = item.trim(),
                                 monthlyAmount = amt,
                                 totalMonths = t,
                                 monthsPaid = p,
-                                firstInstallmentDate = LocalDate.now().toString()
+                                firstInstallmentDate = current?.firstInstallmentDate ?: LocalDate.now().toString(),
+                                note = current?.note.orEmpty()
                             )
                         )
                         adding = false
+                        editing = null
                     }
                 ) { Text(stringResource(R.string.save)) }
             },
             dismissButton = {
-                TextButton(onClick = { adding = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { adding = false; editing = null }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
