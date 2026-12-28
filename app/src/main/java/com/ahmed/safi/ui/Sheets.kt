@@ -664,7 +664,7 @@ fun TransferSheet(
     }
 }
 
-// ─── 4. SMS Import Sheet ─────────────────────────────────────
+// ─── 4. SMS Import Sheet (Scan Inbox + Paste SMS) ─────────────
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SmsImportSheet(
@@ -672,21 +672,76 @@ fun SmsImportSheet(
     accounts: List<Account>,
     isArabic: Boolean,
     onPreview: suspend (String) -> List<SmsPreviewRow>,
+    onScanInbox: suspend (Int) -> List<SmsPreviewRow>,
     onSaveRows: suspend (List<SmsPreviewRow>, Map<String, Long>) -> SmsSaveResult,
     onResult: (SmsSaveResult) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+
+    var scanMode by remember { mutableStateOf(initialText.isBlank()) }
     var rawText by remember { mutableStateOf(initialText) }
+    var selectedDays by remember { mutableStateOf(30) }
+    var scanning by remember { mutableStateOf(false) }
+    var hasScanned by remember { mutableStateOf(false) }
+    var permDenied by remember { mutableStateOf(false) }
+    var selectedSender by remember { mutableStateOf<String?>(null) }
+
     var rows by remember { mutableStateOf<List<SmsPreviewRow>>(emptyList()) }
+    val rowSelected = remember { mutableStateMapOf<Int, Boolean>() }
     val linkDigitsChecked = remember { mutableStateMapOf<String, Boolean>() }
 
-    LaunchedEffect(rawText) {
-        rows = if (rawText.isBlank()) emptyList() else onPreview(rawText)
+    fun triggerScan(days: Int) {
+        scope.launch {
+            scanning = true
+            permDenied = false
+            selectedSender = null
+            val scanned = onScanInbox(days)
+            rows = scanned
+            rowSelected.clear()
+            scanned.forEachIndexed { idx, r ->
+                rowSelected[idx] = r.parsed != null && !r.duplicate
+            }
+            hasScanned = true
+            scanning = false
+        }
     }
 
-    val readyCount = rows.count { it.parsed != null && it.accountId != null && !it.duplicate }
+    val smsPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            triggerScan(selectedDays)
+        } else {
+            permDenied = true
+        }
+    }
+
+    LaunchedEffect(rawText, scanMode) {
+        if (!scanMode) {
+            val preview = if (rawText.isBlank()) emptyList() else onPreview(rawText)
+            rows = preview
+            rowSelected.clear()
+            preview.forEachIndexed { idx, r ->
+                rowSelected[idx] = r.parsed != null && !r.duplicate
+            }
+        }
+    }
+
+    val senders = remember(rows) {
+        rows.map { it.sender }.filter { it.isNotBlank() }.distinct()
+    }
+    val visibleIndexed = remember(rows, selectedSender) {
+        rows.mapIndexedNotNull { idx, r ->
+            if (selectedSender == null || r.sender == selectedSender) idx to r else null
+        }
+    }
+
+    val readyRows = visibleIndexed.filter { (idx, r) ->
+        (rowSelected[idx] != false) && r.parsed != null && r.accountId != null && !r.duplicate
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -704,23 +759,112 @@ fun SmsImportSheet(
         ) {
             Text(stringResource(R.string.sms_title), style = MaterialTheme.typography.titleLarge)
 
-            OutlinedTextField(
-                value = rawText,
-                onValueChange = { rawText = it },
-                placeholder = { Text(stringResource(R.string.sms_hint)) },
-                minLines = 3,
-                maxLines = 6,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            if (rows.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.sms_preview_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
+            // 2-mode toggle: Scan Inbox vs Paste SMS
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = scanMode,
+                    onClick = {
+                        scanMode = true
+                        if (!hasScanned) rows = emptyList()
+                    },
+                    label = { Text(stringResource(R.string.sms_tab_scan)) }
                 )
+                FilterChip(
+                    selected = !scanMode,
+                    onClick = { scanMode = false },
+                    label = { Text(stringResource(R.string.sms_tab_paste)) }
+                )
+            }
+
+            if (scanMode) {
+                // Duration selector chips
+                val ranges = listOf(
+                    7 to R.string.sms_range_7d,
+                    30 to R.string.sms_range_1m,
+                    90 to R.string.sms_range_3m,
+                    180 to R.string.sms_range_6m,
+                    365 to R.string.sms_range_1y
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ranges.forEach { (days, labelRes) ->
+                        FilterChip(
+                            selected = selectedDays == days,
+                            onClick = { selectedDays = days },
+                            label = { Text(stringResource(labelRes), style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    enabled = !scanning,
+                    onClick = {
+                        val hasPerm = androidx.core.content.ContextCompat.checkSelfPermission(
+                            ctx,
+                            android.Manifest.permission.READ_SMS
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (hasPerm) {
+                            triggerScan(selectedDays)
+                        } else {
+                            smsPermLauncher.launch(android.Manifest.permission.READ_SMS)
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(if (scanning) R.string.sms_scanning else R.string.sms_scan_btn))
+                }
+
+                if (permDenied) {
+                    Text(
+                        text = stringResource(R.string.sms_perm_needed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SafiAmber
+                    )
+                }
+
+                if (senders.size > 1) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = selectedSender == null,
+                            onClick = { selectedSender = null },
+                            label = { Text(stringResource(R.string.all_short), style = MaterialTheme.typography.labelSmall) }
+                        )
+                        senders.forEach { s ->
+                            FilterChip(
+                                selected = selectedSender == s,
+                                onClick = { selectedSender = s },
+                                label = { Text(s, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
             } else {
-                rows.forEachIndexed { idx, row ->
+                OutlinedTextField(
+                    value = rawText,
+                    onValueChange = { rawText = it },
+                    placeholder = { Text(stringResource(R.string.sms_hint)) },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (visibleIndexed.isEmpty()) {
+                val emptyText = if (scanMode) {
+                    if (hasScanned && !scanning) stringResource(R.string.sms_scan_empty) else ""
+                } else {
+                    stringResource(R.string.sms_preview_empty)
+                }
+                if (emptyText.isNotBlank()) {
+                    Text(
+                        text = emptyText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            } else {
+                visibleIndexed.forEach { (idx, row) ->
+                    val checked = rowSelected[idx] != false && !row.duplicate
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = cs.surfaceVariant,
@@ -733,12 +877,21 @@ fun SmsImportSheet(
                             } else {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    if (!row.duplicate) {
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = { rowSelected[idx] = it },
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                    }
                                     Text(
-                                        text = p.merchant.ifBlank { displayCategory(row.category, isArabic) },
+                                        text = p.merchant.ifBlank { row.sender.ifBlank { displayCategory(row.category, isArabic) } },
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = cs.onSurface
+                                        color = cs.onSurface,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Text(
                                         text = (if (p.direction == "in") "+" else "−") + formatEgp(p.amount, isArabic),
@@ -747,15 +900,14 @@ fun SmsImportSheet(
                                     )
                                 }
                                 Text(
-                                    text = listOf(p.date, p.time, p.last4.takeIf { it.isNotBlank() }?.let { "••••$it" })
+                                    text = listOf(row.sender.takeIf { it.isNotBlank() }, p.date, p.time, p.last4.takeIf { it.isNotBlank() }?.let { "••••$it" })
                                         .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurfaceVariant
                                 )
                                 if (row.duplicate) {
                                     Text(stringResource(R.string.sms_duplicate), style = MaterialTheme.typography.labelSmall, color = SafiAmber)
-                                } else {
-                                    // Account picker chips
+                                } else if (checked) {
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         accounts.forEach { acc ->
                                             FilterChip(
@@ -790,11 +942,12 @@ fun SmsImportSheet(
             }
 
             Button(
-                enabled = readyCount > 0,
+                enabled = readyRows.isNotEmpty(),
                 onClick = {
                     scope.launch {
+                        val toSave = readyRows.map { it.second }
                         val links = buildMap {
-                            rows.forEach { r ->
+                            toSave.forEach { r ->
                                 val d = r.unknownLast4
                                 val a = r.accountId
                                 if (d != null && a != null && (linkDigitsChecked[d] != false)) {
@@ -802,7 +955,7 @@ fun SmsImportSheet(
                                 }
                             }
                         }
-                        val res = onSaveRows(rows.filter { !it.duplicate }, links)
+                        val res = onSaveRows(toSave, links)
                         onResult(res)
                         onDismiss()
                     }
@@ -812,7 +965,7 @@ fun SmsImportSheet(
                     .fillMaxWidth()
                     .height(48.dp)
             ) {
-                Text(stringResource(R.string.sms_save_count, readyCount))
+                Text(stringResource(R.string.sms_save_count, readyRows.size))
             }
             Spacer(Modifier.height(12.dp))
         }

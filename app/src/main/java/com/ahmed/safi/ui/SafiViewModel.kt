@@ -265,6 +265,11 @@ class SafiViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun previewSms(text: String): List<SmsPreviewRow> = repo.previewSms(text)
 
+    suspend fun scanBankSmsInbox(daysBack: Int): List<SmsPreviewRow> {
+        val scanned = com.ahmed.safi.data.SmsInboxScanner.scanBankSms(getApplication(), daysBack)
+        return repo.previewScannedSms(scanned)
+    }
+
     suspend fun saveSmsRows(rows: List<SmsPreviewRow>, links: Map<String, Long>): SmsSaveResult =
         repo.saveSmsRows(rows, links).also { refreshWidgets() }
 

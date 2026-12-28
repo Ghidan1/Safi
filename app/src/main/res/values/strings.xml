@@ -198,6 +198,19 @@
     <string name="update_now">Update Now</string>
     <string name="later">Later</string>
 
+    <!-- SMS Inbox Scanner -->
+    <string name="sms_tab_scan">Scan Inbox</string>
+    <string name="sms_tab_paste">Paste SMS</string>
+    <string name="sms_scan_btn">Scan Bank SMS</string>
+    <string name="sms_scanning">Scanning messages…</string>
+    <string name="sms_scan_empty">No bank messages found in this period</string>
+    <string name="sms_perm_needed">Allow SMS permission to scan bank messages locally on your device</string>
+    <string name="sms_range_7d">7 days</string>
+    <string name="sms_range_1m">1 month</string>
+    <string name="sms_range_3m">3 months</string>
+    <string name="sms_range_6m">6 months</string>
+    <string name="sms_range_1y">1 year</string>
+
     <!-- Notification channel -->
     <string name="notif_channel_bank">Bank Alerts</string>
     <string name="notif_channel_bank_desc">Instant notifications when a bank transaction is captured</string>

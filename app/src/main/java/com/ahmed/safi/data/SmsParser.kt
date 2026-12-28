@@ -19,7 +19,8 @@ data class SmsPreviewRow(
     val category: String,
     val accountId: Long?,
     val duplicate: Boolean,
-    val unknownLast4: String? = null
+    val unknownLast4: String? = null,
+    val sender: String = ""
 )
 
 fun canonicalMerchantKey(raw: String): String {

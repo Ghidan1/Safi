@@ -198,6 +198,19 @@
     <string name="update_now">تحديث الآن</string>
     <string name="later">لاحقًا</string>
 
+    <!-- SMS Inbox Scanner -->
+    <string name="sms_tab_scan">مسح الرسائل</string>
+    <string name="sms_tab_paste">لصق رسالة</string>
+    <string name="sms_scan_btn">مسح رسائل البنوك</string>
+    <string name="sms_scanning">جاري فحص الرسائل…</string>
+    <string name="sms_scan_empty">لم يتم العثور على رسائل بنكية في هذه المدة</string>
+    <string name="sms_perm_needed">اسمح بصلاحية الرسائل لفحص رسائل البنوك محليًا على جهازك</string>
+    <string name="sms_range_7d">7 أيام</string>
+    <string name="sms_range_1m">شهر</string>
+    <string name="sms_range_3m">3 شهور</string>
+    <string name="sms_range_6m">6 شهور</string>
+    <string name="sms_range_1y">سنة</string>
+
     <!-- Notification channel -->
     <string name="notif_channel_bank">إشعارات البنوك</string>
     <string name="notif_channel_bank_desc">تنبيهات فورية عند التقاط عملية بنكية جديدة</string>

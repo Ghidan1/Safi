@@ -113,6 +113,44 @@ class SafiRepository(private val dao: SafiDao) {
         }
     }
 
+    suspend fun previewScannedSms(items: List<ScannedSms>): List<SmsPreviewRow> = withContext(Dispatchers.Default) {
+        val accounts = dao.getAllAccounts()
+        val linked = dao.getAllLinkedDigits()
+        items.mapNotNull { sms ->
+            val rawParsed = SmsParser.parseAny(sms.body) ?: return@mapNotNull null
+            val parsed = rawParsed.copy(
+                date = rawParsed.date.ifBlank { SmsInboxScanner.formatDate(sms.timestampMs) },
+                time = rawParsed.time.ifBlank { SmsInboxScanner.formatTime(sms.timestampMs) }
+            )
+            val accId = SmsParser.resolveAccountId(parsed, accounts, sms.body, linked)
+            val key = canonicalMerchantKey(parsed.merchant)
+            val learned = if (key.isNotBlank()) dao.getMerchantCategory(key) else null
+            val category = learned ?: guessCategory(parsed.merchant, parsed.direction)
+            val dup = if (accId != null) {
+                dao.countDuplicateExpense(
+                    accountId = accId,
+                    amount = parsed.amount,
+                    direction = parsed.direction,
+                    date = parsed.date,
+                    time = parsed.time,
+                    note = parsed.merchant,
+                    reference = parsed.reference,
+                    rawSms = sms.body
+                ) > 0
+            } else false
+            val unknown = parsed.last4.takeIf { it.isNotBlank() && accId == null }
+            SmsPreviewRow(
+                raw = sms.body,
+                parsed = parsed,
+                category = category,
+                accountId = accId,
+                duplicate = dup,
+                unknownLast4 = unknown,
+                sender = sms.sender
+            )
+        }
+    }
+
     suspend fun saveSmsRows(
         rows: List<SmsPreviewRow>,
         linkDigitsToAccount: Map<String, Long> = emptyMap()

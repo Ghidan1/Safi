@@ -124,8 +124,12 @@ fun SafiApp(
         if (widgetAction != null) onConsumeWidgetAction()
     }
 
-    BackHandler(enabled = currentTab != 0) {
-        currentTab = 0
+    BackHandler(enabled = currentTab != 0 || homeState.selectedAccountId != -1L) {
+        if (currentTab != 0) {
+            currentTab = 0
+        } else {
+            vm.selectAccount(-1L)
+        }
     }
 
     // Localized snackbar messages
@@ -326,6 +330,7 @@ fun SafiApp(
             accounts = accounts,
             isArabic = isArabic,
             onPreview = vm::previewSms,
+            onScanInbox = vm::scanBankSmsInbox,
             onSaveRows = vm::saveSmsRows,
             onResult = { res ->
                 scope.launch {
