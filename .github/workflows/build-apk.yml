@@ -35,12 +35,13 @@ jobs:
         run: gradle testDebugUnitTest --stacktrace
 
       - name: Decode permanent signing keystore
-        if: ${{ secrets.SAFI_KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_B64: ${{ secrets.SAFI_KEYSTORE_BASE64 }}
         run: |
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/safi.jks"
-          echo "SAFI_KEYSTORE_PATH=$RUNNER_TEMP/safi.jks" >> "$GITHUB_ENV"
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/safi.jks"
+            echo "SAFI_KEYSTORE_PATH=$RUNNER_TEMP/safi.jks" >> "$GITHUB_ENV"
+          fi
 
       - name: Build signed Release APK
         env:
