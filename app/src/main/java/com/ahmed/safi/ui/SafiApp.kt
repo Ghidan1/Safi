@@ -78,6 +78,7 @@ fun SafiApp(
     // Sheets & dialogs
     var showAccountPicker by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showSmsFilter by remember { mutableStateOf(false) }
     var showAddExpense by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<Expense?>(null) }
     var showTransfer by remember { mutableStateOf(false) }
@@ -472,10 +473,20 @@ fun SafiApp(
             darkMode = darkMode,
             onToggleDarkMode = onToggleDarkMode,
             onChangeLanguage = onChangeLanguage,
+            onOpenSmsFilter = { showSmsFilter = true },
             onImportJson = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
             onExportJson = { exportJsonLauncher.launch("safi-backup-${LocalDate.now()}.json") },
             onExportCsv = { exportCsvLauncher.launch("safi-expenses-${LocalDate.now()}.csv") },
             onDismiss = { showSettings = false }
+        )
+    }
+
+    if (showSmsFilter) {
+        val savedMsg = stringResource(R.string.sms_filter_saved)
+        SmsFilterSheet(
+            accounts = accounts,
+            onSaved = { scope.launch { snackbarHostState.showSnackbar(savedMsg) } },
+            onDismiss = { showSmsFilter = false }
         )
     }
 }

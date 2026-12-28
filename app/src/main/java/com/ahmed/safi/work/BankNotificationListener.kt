@@ -111,14 +111,23 @@ class BankNotificationListener : NotificationListenerService() {
         val text = bigText.ifBlank { extras.getCharSequence("android.text")?.toString().orEmpty() }
         val combined = listOf(title, text).filter { it.isNotBlank() }.joinToString("\n").trim()
         if (combined.length < 12) return
-        if (!SmsParser.looksLikeBankMessage(combined)) return
 
-        val parsed = SmsParser.parseAny(combined) ?: return
+        val filterCfg = com.ahmed.safi.AppPrefs.getSmsFilterConfig(applicationContext)
 
         scope.launch {
             val dao = AppDatabase.get(applicationContext).dao()
             val accounts = dao.getAllAccounts()
             val linked = dao.getAllLinkedDigits()
+            val knownDigits = buildSet {
+                accounts.forEach { a ->
+                    if (a.last4.isNotBlank()) add(a.last4)
+                    if (!a.linkedCardLast4.isNullOrBlank()) add(a.linkedCardLast4)
+                }
+                linked.forEach { if (it.last4.isNotBlank()) add(it.last4) }
+            }
+
+            if (!SmsParser.passesFilter(title, combined, filterCfg, knownDigits)) return@launch
+            val parsed = SmsParser.parseAny(combined) ?: return@launch
             val matchedAccountId = SmsParser.resolveAccountId(parsed, accounts, combined, linked)
 
             if (matchedAccountId != null) {

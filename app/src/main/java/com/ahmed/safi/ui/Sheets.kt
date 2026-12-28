@@ -1525,6 +1525,7 @@ fun SettingsSheet(
     darkMode: Boolean,
     onToggleDarkMode: (Boolean) -> Unit,
     onChangeLanguage: (String) -> Unit,
+    onOpenSmsFilter: () -> Unit,
     onImportJson: () -> Unit,
     onExportJson: () -> Unit,
     onExportCsv: () -> Unit,
@@ -1602,6 +1603,23 @@ fun SettingsSheet(
                             color = cs.onSurfaceVariant
                         )
                     }
+                }
+            }
+
+            // Bank SMS Filter (strict account digits / allowed senders / ignored keywords)
+            Surface(
+                onClick = { onDismiss(); onOpenSmsFilter() },
+                shape = RoundedCornerShape(16.dp),
+                color = cs.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.sms_filter_title), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = stringResource(R.string.sms_filter_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
                 }
             }
 
@@ -1778,6 +1796,191 @@ fun SettingsSheet(
             }
 
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+// ─── 10. Bank SMS Filter Settings Sheet ──────────────────────
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SmsFilterSheet(
+    accounts: List<Account>,
+    onSaved: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val initial = remember { AppPrefs.getSmsFilterConfig(ctx) }
+
+    var requireDigits by remember { mutableStateOf(initial.requireAccountDigits) }
+    var extraDigits by remember { mutableStateOf(initial.extraDigits) }
+    var allowedSenders by remember { mutableStateOf(initial.allowedSenders) }
+    var ignoredKeywords by remember { mutableStateOf(initial.ignoredKeywords) }
+
+    var newDigit by remember { mutableStateOf("") }
+    var newSender by remember { mutableStateOf("") }
+    var newKeyword by remember { mutableStateOf("") }
+
+    val accountDigits = remember(accounts) {
+        accounts.flatMap { listOfNotNull(it.last4.takeIf { d -> d.isNotBlank() }, it.linkedCardLast4?.takeIf { d -> d.isNotBlank() }) }
+            .distinct()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = cs.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(stringResource(R.string.sms_filter_title), style = MaterialTheme.typography.titleLarge)
+
+            // 1. Toggle: Match account digits only
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = cs.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.sms_filter_require_digits), style = MaterialTheme.typography.titleSmall)
+                        val sub = if (accountDigits.isNotEmpty()) {
+                            stringResource(R.string.sms_filter_require_digits_sub, accountDigits.joinToString(" · "))
+                        } else {
+                            stringResource(R.string.sms_filter_require_digits_empty)
+                        }
+                        Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(checked = requireDigits, onCheckedChange = { requireDigits = it })
+                }
+            }
+
+            // 2. Extra card/account digits (add / remove)
+            Text(stringResource(R.string.sms_filter_extra_digits), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            if (extraDigits.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    extraDigits.forEach { d ->
+                        FilterChip(
+                            selected = true,
+                            onClick = { extraDigits = extraDigits - d },
+                            label = { Text("$d  ×", style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = newDigit,
+                    onValueChange = { newDigit = it.filter(Char::isDigit).take(4) },
+                    placeholder = { Text(stringResource(R.string.sms_filter_extra_digits_hint), style = MaterialTheme.typography.bodySmall) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    enabled = newDigit.length == 4,
+                    onClick = {
+                        if (newDigit !in extraDigits) extraDigits = extraDigits + newDigit
+                        newDigit = ""
+                    }
+                ) { Text(stringResource(R.string.add)) }
+            }
+
+            // 3. Allowed senders (optional whitelist)
+            Text(stringResource(R.string.sms_filter_senders), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            if (allowedSenders.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    allowedSenders.forEach { s ->
+                        FilterChip(
+                            selected = true,
+                            onClick = { allowedSenders = allowedSenders - s },
+                            label = { Text("$s  ×", style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = newSender,
+                    onValueChange = { newSender = it },
+                    placeholder = { Text(stringResource(R.string.sms_filter_senders_hint), style = MaterialTheme.typography.bodySmall) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    enabled = newSender.trim().isNotBlank(),
+                    onClick = {
+                        val s = newSender.trim()
+                        if (s.isNotBlank() && s !in allowedSenders) allowedSenders = allowedSenders + s
+                        newSender = ""
+                    }
+                ) { Text(stringResource(R.string.add)) }
+            }
+
+            // 4. Ignored keywords
+            Text(stringResource(R.string.sms_filter_ignored), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+            if (ignoredKeywords.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ignoredKeywords.forEach { kw ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { ignoredKeywords = ignoredKeywords - kw },
+                            label = { Text("$kw  ×", style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = newKeyword,
+                    onValueChange = { newKeyword = it },
+                    placeholder = { Text(stringResource(R.string.sms_filter_ignored_hint), style = MaterialTheme.typography.bodySmall) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    enabled = newKeyword.trim().isNotBlank(),
+                    onClick = {
+                        val kw = newKeyword.trim()
+                        if (kw.isNotBlank() && kw !in ignoredKeywords) ignoredKeywords = ignoredKeywords + kw
+                        newKeyword = ""
+                    }
+                ) { Text(stringResource(R.string.add)) }
+            }
+
+            Button(
+                onClick = {
+                    AppPrefs.setSmsFilterConfig(
+                        ctx,
+                        com.ahmed.safi.data.SmsFilterConfig(
+                            requireAccountDigits = requireDigits,
+                            extraDigits = extraDigits,
+                            allowedSenders = allowedSenders,
+                            ignoredKeywords = ignoredKeywords
+                        )
+                    )
+                    onSaved()
+                    onDismiss()
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Text(stringResource(R.string.save))
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

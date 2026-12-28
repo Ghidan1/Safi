@@ -13,6 +13,15 @@ object AppPrefs {
     private const val KEY_BIOMETRIC = "biometric_lock"
     private const val KEY_SELECTED_ACCOUNT = "selected_account_id"
     private const val KEY_LAST_UPDATE_CHECK = "last_update_check_ms"
+    private const val KEY_SMS_REQUIRE_DIGITS = "sms_require_digits"
+    private const val KEY_SMS_EXTRA_DIGITS = "sms_extra_digits"
+    private const val KEY_SMS_ALLOWED_SENDERS = "sms_allowed_senders"
+    private const val KEY_SMS_IGNORED_KEYWORDS = "sms_ignored_keywords"
+    private const val KEY_SMS_KEYWORDS_INIT = "sms_keywords_init"
+
+    val DEFAULT_IGNORED_KEYWORDS = listOf(
+        "OTP", "كود التحقق", "الرقم السري", "كلمة المرور", "باقة", "عرض", "كاش باك", "verification code"
+    )
 
     fun getLanguage(ctx: Context): String =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LANG, "ar") ?: "ar"
@@ -47,6 +56,37 @@ object AppPrefs {
 
     fun setLastUpdateCheckMs(ctx: Context, ms: Long) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_UPDATE_CHECK, ms).apply()
+    }
+
+    fun getSmsFilterConfig(ctx: Context): com.ahmed.safi.data.SmsFilterConfig {
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val requireDigits = sp.getBoolean(KEY_SMS_REQUIRE_DIGITS, true)
+        val extraDigits = sp.getString(KEY_SMS_EXTRA_DIGITS, "")
+            .orEmpty().split('\n').map { it.trim() }.filter { it.isNotBlank() }
+        val allowedSenders = sp.getString(KEY_SMS_ALLOWED_SENDERS, "")
+            .orEmpty().split('\n').map { it.trim() }.filter { it.isNotBlank() }
+        val ignoredKeywords = if (sp.getBoolean(KEY_SMS_KEYWORDS_INIT, false)) {
+            sp.getString(KEY_SMS_IGNORED_KEYWORDS, "")
+                .orEmpty().split('\n').map { it.trim() }.filter { it.isNotBlank() }
+        } else {
+            DEFAULT_IGNORED_KEYWORDS
+        }
+        return com.ahmed.safi.data.SmsFilterConfig(
+            requireAccountDigits = requireDigits,
+            extraDigits = extraDigits,
+            allowedSenders = allowedSenders,
+            ignoredKeywords = ignoredKeywords
+        )
+    }
+
+    fun setSmsFilterConfig(ctx: Context, cfg: com.ahmed.safi.data.SmsFilterConfig) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_SMS_REQUIRE_DIGITS, cfg.requireAccountDigits)
+            .putString(KEY_SMS_EXTRA_DIGITS, cfg.extraDigits.joinToString("\n"))
+            .putString(KEY_SMS_ALLOWED_SENDERS, cfg.allowedSenders.joinToString("\n"))
+            .putString(KEY_SMS_IGNORED_KEYWORDS, cfg.ignoredKeywords.joinToString("\n"))
+            .putBoolean(KEY_SMS_KEYWORDS_INIT, true)
+            .apply()
     }
 }
 

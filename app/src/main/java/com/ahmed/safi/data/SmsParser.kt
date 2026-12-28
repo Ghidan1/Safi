@@ -61,6 +61,15 @@ fun guessCategory(merchant: String, direction: String): String {
     }
 }
 
+data class SmsFilterConfig(
+    val requireAccountDigits: Boolean = true,
+    val extraDigits: List<String> = emptyList(),
+    val allowedSenders: List<String> = emptyList(),
+    val ignoredKeywords: List<String> = listOf(
+        "OTP", "كود التحقق", "الرقم السري", "كلمة المرور", "باقة", "عرض", "كاش باك", "verification code"
+    )
+)
+
 object SmsParser {
     private val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
@@ -71,8 +80,9 @@ object SmsParser {
         "ديسمبر" to 12, "جانفي" to 1
     )
 
-    private val bankCueRegex = Regex(
-        """EGP|LE|ج\.?م\.?|جنيه|IPN|InstaPay|CIB|NBE|QNB|Banque|AlexBank|AAIB|Fawry|ValU|credited|debited|charged|withdraw|purchase|ending with|تحويل|خصم|سحب|إيداع|ايداع|شراء|حسابكم|بطاقة|الرصيد|رصيدك""",
+    // Requires a real financial transaction verb — never matches generic promos that just mention "جنيه"
+    private val transactionVerbRegex = Regex(
+        """IPN\s*(?:Inward|Outward)|InstaPay|credited|debited|charged|withdraw(?:al|n)?|purchase|payment|transfer|ending\s+with|تم\s+خصم|تم\s+سحب|تم\s+تنفيذ|تم\s+شراء|تم\s+استلام|تم\s+إضافة|تم\s+اضافة|تحويل\s+لحظي|تحويل\s+وارد|عملية\s+شراء|إيداع|ايداع|سداد""",
         RegexOption.IGNORE_CASE
     )
     private val inwardRegex = Regex(
@@ -107,8 +117,54 @@ object SmsParser {
 
     fun looksLikeBankMessage(text: String): Boolean {
         val t = normalizeDigits(text)
-        if (!bankCueRegex.containsMatchIn(t)) return false
+        if (!transactionVerbRegex.containsMatchIn(t)) return false
         return amountBeforeRegex.containsMatchIn(t) || amountAfterRegex.containsMatchIn(t)
+    }
+
+    /**
+     * Applies user-configurable SMS filtering:
+     * 1. Rejects any message containing an ignored keyword (OTP, promos, bundles, etc.)
+     * 2. If allowedSenders is non-empty, requires sender to match at least one allowed sender.
+     * 3. Requires a real bank transaction verb + valid amount (looksLikeBankMessage).
+     * 4. If requireAccountDigits is enabled and the user has any known/extra 4-digit numbers,
+     *    requires at least one of those 4-digit numbers to appear in the message.
+     */
+    fun passesFilter(
+        sender: String,
+        body: String,
+        config: SmsFilterConfig,
+        knownAccountDigits: Set<String>
+    ): Boolean {
+        val normalizedBody = normalizeDigits(body)
+        val lowerBody = normalizedBody.lowercase()
+
+        if (config.ignoredKeywords.any { kw -> kw.isNotBlank() && lowerBody.contains(kw.trim().lowercase()) }) {
+            return false
+        }
+
+        if (config.allowedSenders.isNotEmpty()) {
+            val lowerSender = sender.trim().lowercase()
+            val senderMatches = config.allowedSenders.any { allowed ->
+                allowed.isNotBlank() && lowerSender.contains(allowed.trim().lowercase())
+            }
+            if (!senderMatches) return false
+        }
+
+        if (!looksLikeBankMessage(normalizedBody)) return false
+
+        if (config.requireAccountDigits) {
+            val allDigits = (knownAccountDigits + config.extraDigits)
+                .map { normalizeDigits(it).trim() }
+                .filter { it.length >= 4 }
+                .toSet()
+            if (allDigits.isNotEmpty()) {
+                val hasDigit = allDigits.any { digits ->
+                    Regex("""(?<!\d)${Regex.escape(digits)}(?!\d)""").containsMatchIn(normalizedBody)
+                }
+                if (!hasDigit) return false
+            }
+        }
+        return true
     }
 
     fun directionOf(text: String): String = when {

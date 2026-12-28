@@ -211,6 +211,20 @@
     <string name="sms_range_6m">6 شهور</string>
     <string name="sms_range_1y">سنة</string>
 
+    <!-- Bank SMS Filter -->
+    <string name="sms_filter_title">فلتر رسائل البنوك</string>
+    <string name="sms_filter_subtitle">تحكّم في الرسائل التي يقرأها صافي فقط</string>
+    <string name="sms_filter_require_digits">تطابق أرقام حساباتك فقط</string>
+    <string name="sms_filter_require_digits_sub">يقرأ فقط الرسائل التي تحتوي على آخر 4 أرقام من حساباتك (%1$s)</string>
+    <string name="sms_filter_require_digits_empty">أضف آخر 4 أرقام لحساباتك أو أضفها بالأسفل</string>
+    <string name="sms_filter_extra_digits">أرقام كروت/حسابات إضافية (اختياري)</string>
+    <string name="sms_filter_extra_digits_hint">4 أرقام (مثلاً 7900)</string>
+    <string name="sms_filter_senders">المرسلين المسموحين فقط (اختياري)</string>
+    <string name="sms_filter_senders_hint">مثلاً CIB أو NBE أو InstaPay</string>
+    <string name="sms_filter_ignored">تجاهل الرسائل التي تحتوي على</string>
+    <string name="sms_filter_ignored_hint">كلمة للتجاهل…</string>
+    <string name="sms_filter_saved">تم حفظ إعدادات الفلتر</string>
+
     <!-- Notification channel -->
     <string name="notif_channel_bank">إشعارات البنوك</string>
     <string name="notif_channel_bank_desc">تنبيهات فورية عند التقاط عملية بنكية جديدة</string>

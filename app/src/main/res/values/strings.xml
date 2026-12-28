@@ -211,6 +211,20 @@
     <string name="sms_range_6m">6 months</string>
     <string name="sms_range_1y">1 year</string>
 
+    <!-- Bank SMS Filter -->
+    <string name="sms_filter_title">Bank SMS Filter</string>
+    <string name="sms_filter_subtitle">Control which bank messages Safi captures</string>
+    <string name="sms_filter_require_digits">Match your account digits only</string>
+    <string name="sms_filter_require_digits_sub">Only reads messages containing your accounts\' last 4 digits (%1$s)</string>
+    <string name="sms_filter_require_digits_empty">Add last 4 digits to your accounts or below</string>
+    <string name="sms_filter_extra_digits">Extra card/account digits (optional)</string>
+    <string name="sms_filter_extra_digits_hint">4 digits (e.g. 7900)</string>
+    <string name="sms_filter_senders">Allowed senders only (optional)</string>
+    <string name="sms_filter_senders_hint">e.g. CIB, NBE, InstaPay</string>
+    <string name="sms_filter_ignored">Ignore messages containing</string>
+    <string name="sms_filter_ignored_hint">Word to ignore…</string>
+    <string name="sms_filter_saved">Filter settings saved</string>
+
     <!-- Notification channel -->
     <string name="notif_channel_bank">Bank Alerts</string>
     <string name="notif_channel_bank_desc">Instant notifications when a bank transaction is captured</string>

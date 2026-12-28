@@ -182,4 +182,38 @@ class SafiTests {
         assertEquals("borrowed", imported.debts[1].kind)
         assertTrue(imported.debts[1].settled)
     }
+
+    @Test
+    fun smsFilter_rejectsPromosAndEnforcesDigitsAndSenders() {
+        val cfg = com.ahmed.safi.data.SmsFilterConfig(
+            requireAccountDigits = true,
+            extraDigits = listOf("9988"),
+            allowedSenders = listOf("CIB", "NBE")
+        )
+        val known = setOf("5037", "7900")
+
+        // Real CIB transaction matching known account digit & allowed sender -> PASS
+        val cibSms = "Kindly note your account ********5037 was credited with IPN Inward with amount EGP 10.00 on 24-12-2026"
+        assertTrue(SmsParser.passesFilter("CIB", cibSms, cfg, known))
+
+        // Real transaction matching user-added extra digit -> PASS
+        val extraSms = "تم خصم مبلغ 250 جنيه من بطاقة 9988 عند Carrefour يوم 28/12/2026"
+        assertTrue(SmsParser.passesFilter("NBE", extraSms, cfg, known))
+
+        // Telecom promo with "جنيه" -> REJECT
+        val promoSms = "اشحن بـ 50 جنيه وخد ضعف الباقة عرض لفترة محدودة"
+        assertFalse(SmsParser.passesFilter("Vodafone", promoSms, cfg, known))
+        assertFalse(SmsParser.passesFilter("CIB", promoSms, cfg, known))
+
+        // OTP message with amount & card digits -> REJECT
+        val otpSms = "OTP 482910 to complete purchase of EGP 500.00 on card ending with#7900"
+        assertFalse(SmsParser.passesFilter("CIB", otpSms, cfg, known))
+
+        // Unknown card digits when requireAccountDigits = true -> REJECT
+        val unknownCardSms = "Your card ending with#1111 was charged EGP 200.00 at Uber on 28-12-2026"
+        assertFalse(SmsParser.passesFilter("CIB", unknownCardSms, cfg, known))
+
+        // Wrong sender when allowedSenders is set -> REJECT
+        assertFalse(SmsParser.passesFilter("RandomApp", cibSms, cfg, known))
+    }
 }
