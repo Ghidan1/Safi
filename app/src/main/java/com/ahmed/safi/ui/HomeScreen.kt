@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -73,6 +74,7 @@ fun HomeScreen(
     onSelectAccount: (Long) -> Unit,
     onTogglePrivacy: () -> Unit,
     onOpenAccountPicker: () -> Unit,
+    onOpenAssistant: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAddExpense: () -> Unit,
     onOpenTransfer: () -> Unit,
@@ -170,6 +172,14 @@ fun HomeScreen(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onOpenAssistant) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = stringResource(R.string.ai_title),
+                            tint = SafiMint,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                     IconButton(onClick = onOpenAccountPicker) {
                         Icon(
                             imageVector = Icons.Default.Add,

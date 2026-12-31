@@ -1650,6 +1650,36 @@ fun SettingsSheet(
                 }
             }
 
+            // Safi Assistant — Optional Gemini API Key
+            var showGeminiKeyDialog by remember { mutableStateOf(false) }
+            var hasGeminiKey by remember { mutableStateOf(AppPrefs.getGeminiApiKey(ctx).isNotBlank()) }
+            Surface(
+                onClick = { showGeminiKeyDialog = true },
+                shape = RoundedCornerShape(16.dp),
+                color = cs.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.ai_key_title), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = stringResource(if (hasGeminiKey) R.string.ai_key_subtitle_set else R.string.ai_key_subtitle_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (hasGeminiKey) SafiMint else cs.onSurfaceVariant
+                    )
+                }
+            }
+            if (showGeminiKeyDialog) {
+                GeminiKeyDialog(
+                    initialKey = AppPrefs.getGeminiApiKey(ctx),
+                    onSave = { k ->
+                        AppPrefs.setGeminiApiKey(ctx, k)
+                        hasGeminiKey = k.trim().isNotBlank()
+                        showGeminiKeyDialog = false
+                    },
+                    onDismiss = { showGeminiKeyDialog = false }
+                )
+            }
+
             // Biometric Lock
             Row(
                 modifier = Modifier.fillMaxWidth(),

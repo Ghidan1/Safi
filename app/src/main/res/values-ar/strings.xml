@@ -227,6 +227,25 @@
     <string name="sms_filter_ignored_hint">كلمة للتجاهل…</string>
     <string name="sms_filter_saved">تم حفظ إعدادات الفلتر</string>
 
+    <!-- Safi AI Assistant -->
+    <string name="ai_title">مساعد صافي</string>
+    <string name="ai_mode_gemini">Gemini</string>
+    <string name="ai_mode_offline">محلي Offline</string>
+    <string name="ai_placeholder">اسأل أو سجّل بالكلام…</string>
+    <string name="ai_welcome">اسألني عن مصاريفك أو كشف الكريديت، أو اكتب مثلاً "صرفت 180 جنيه أكل من CIB".</string>
+    <string name="ai_chip_summary">ملخص الشهر</string>
+    <string name="ai_chip_top">أكتر صرف؟</string>
+    <string name="ai_chip_credit">كشف الكريديت</string>
+    <string name="ai_confirm_save">تأكيد وحفظ ✓</string>
+    <string name="ai_saved_badge">تم الحفظ ✓</string>
+    <string name="ai_thinking">جاري التفكير…</string>
+    <string name="ai_key_title">مفتاح Gemini API (اختياري)</string>
+    <string name="ai_key_subtitle_set">متصل — يعمل بذكاء Gemini 2.5 Flash</string>
+    <string name="ai_key_subtitle_empty">الوضع المحلي Offline — اضغط لإضافة مفتاح مجاني</string>
+    <string name="ai_key_hint">الصق المفتاح المجاني من aistudio.google.com/apikey</string>
+    <string name="ai_key_privacy">يُحفظ على جهازك فقط. لا يتم إرسال رسائل SMS الخام أبدًا.</string>
+    <string name="ai_key_saved">تم تحديث المفتاح</string>
+
     <!-- Notification channel -->
     <string name="notif_channel_bank">إشعارات البنوك</string>
     <string name="notif_channel_bank_desc">تنبيهات فورية عند التقاط عملية بنكية جديدة</string>

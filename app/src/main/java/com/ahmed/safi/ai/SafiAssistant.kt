@@ -1,0 +1,447 @@
+package com.ahmed.safi.ai
+
+import com.ahmed.safi.data.Account
+import com.ahmed.safi.data.EXPENSE_CATEGORIES
+import com.ahmed.safi.data.INCOME_CATEGORIES
+import com.ahmed.safi.data.INTERNAL_TRANSFER_CATEGORY
+import com.ahmed.safi.data.egpToPiasters
+import com.ahmed.safi.data.normalizeDigits
+import com.ahmed.safi.data.parseMoneyToPiasters
+import com.ahmed.safi.displayCategory
+import com.ahmed.safi.formatEgp
+import com.ahmed.safi.ui.HomeUiState
+import com.ahmed.safi.ui.PlanUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.LocalDate
+import java.time.YearMonth
+
+sealed interface AssistantAction {
+    data class AddExpense(
+        val accountId: Long,
+        val accountLabel: String,
+        val amountPiasters: Long,
+        val direction: String, // "out" | "in"
+        val category: String,
+        val note: String,
+        val date: String
+    ) : AssistantAction
+
+    data class AddTransfer(
+        val fromAccount: Account,
+        val toAccount: Account,
+        val amountPiasters: Long,
+        val date: String,
+        val note: String
+    ) : AssistantAction
+
+    data class AddDebt(
+        val personName: String,
+        val amountPiasters: Long,
+        val kind: String, // "lent" | "borrowed"
+        val note: String
+    ) : AssistantAction
+}
+
+data class AssistantReply(
+    val text: String,
+    val action: AssistantAction? = null,
+    val usedGemini: Boolean = false
+)
+
+object SafiAssistant {
+    private const val GEMINI_ENDPOINT =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+
+    /**
+     * Answers the user using Gemini 2.5 Flash if an API key is provided (sending ONLY
+     * aggregated privacy-safe financial summaries — NEVER raw SMS text), with automatic
+     * fallback to the 100% on-device offline engine.
+     */
+    suspend fun ask(
+        userMessage: String,
+        homeState: HomeUiState,
+        planState: PlanUiState,
+        isArabic: Boolean,
+        apiKey: String
+    ): AssistantReply {
+        val trimmed = userMessage.trim()
+        if (trimmed.isBlank()) {
+            return AssistantReply(if (isArabic) "اكتب سؤالك أو العملية اللي عاوز تسجلها." else "Type a question or a transaction to log.")
+        }
+
+        if (apiKey.isNotBlank()) {
+            val geminiResult = runCatching {
+                askGemini(trimmed, homeState, planState, isArabic, apiKey)
+            }.getOrNull()
+            if (geminiResult != null) return geminiResult
+        }
+
+        return askOffline(trimmed, homeState, planState, isArabic)
+    }
+
+    // ─── Privacy-Safe Aggregated Summary Context ─────────────
+    private fun buildAggregatedContext(home: HomeUiState, plan: PlanUiState): JSONObject {
+        val today = home.today
+        val ym = YearMonth.from(today).toString()
+        val monthExp = home.expenses.filter { it.date.startsWith(ym) && it.category != INTERNAL_TRANSFER_CATEGORY }
+        val byCategory = monthExp
+            .filter { it.direction == "out" }
+            .groupBy { it.category }
+            .mapValues { (_, list) -> list.sumOf { it.amount } / 100.0 }
+
+        return JSONObject().apply {
+            put("today", today.toString())
+            put("currency", "EGP")
+            put("monthIncomeEgp", home.monthIn / 100.0)
+            put("monthExpenseEgp", home.monthOut / 100.0)
+            put("accounts", JSONArray().apply {
+                home.accounts.forEach { a ->
+                    put(JSONObject().apply {
+                        put("id", a.account.id)
+                        put("label", a.account.displayLabel())
+                        put("kind", a.account.kind)
+                        put("balanceEgp", a.balance / 100.0)
+                    })
+                }
+            })
+            put("monthSpendingByCategoryEgp", JSONObject().apply {
+                byCategory.forEach { (k, v) -> put(k, v) }
+            })
+            put("creditStatements", JSONArray().apply {
+                plan.creditStatements.forEach { c ->
+                    put(JSONObject().apply {
+                        put("account", c.account.displayLabel())
+                        put("dueAmountEgp", c.statementAmount / 100.0)
+                        put("dueDate", c.period.dueDate.toString())
+                        put("isPaid", c.isPaid)
+                        put("activeInstallmentsCount", c.activeInstallmentsCount)
+                        put("activeInstallmentsMonthlyEgp", c.activeInstallmentsMonthly / 100.0)
+                    })
+                }
+            })
+            put("subscriptions", JSONArray().apply {
+                plan.subscriptions.forEach { s ->
+                    put(JSONObject().apply {
+                        put("name", s.name)
+                        put("amountEgp", s.amount / 100.0)
+                        put("cycle", s.cycle)
+                        put("nextRenewalDate", s.nextRenewalDate)
+                    })
+                }
+            })
+            put("activeDebts", JSONArray().apply {
+                plan.debts.filter { !it.settled }.forEach { d ->
+                    put(JSONObject().apply {
+                        put("person", d.personName)
+                        put("kind", d.kind) // lent = owed to user, borrowed = user owes
+                        put("amountEgp", d.amount / 100.0)
+                    })
+                }
+            })
+        }
+    }
+
+    // ─── Gemini 2.5 Flash Client ─────────────────────────────
+    private suspend fun askGemini(
+        message: String,
+        home: HomeUiState,
+        plan: PlanUiState,
+        isArabic: Boolean,
+        apiKey: String
+    ): AssistantReply = withContext(Dispatchers.IO) {
+        val contextJson = buildAggregatedContext(home, plan).toString()
+        val langInstruction = if (isArabic) {
+            "Respond concisely in friendly Egyptian Arabic (2-4 short lines max)."
+        } else {
+            "Respond concisely in clear English (2-4 short lines max)."
+        }
+        val systemPrompt = """
+            You are Safi Assistant, a calm minimalist personal finance assistant inside the Safi Android app (Egypt, EGP).
+            $langInstruction
+            User's current aggregated financial summary (JSON):
+            $contextJson
+
+            Valid Arabic expense categories: ${EXPENSE_CATEGORIES.joinToString(", ")}
+            Valid Arabic income categories: ${INCOME_CATEGORIES.joinToString(", ")}
+
+            Always return ONLY valid JSON with this exact schema:
+            {
+              "reply": "your concise helpful answer",
+              "action": null OR one of:
+                {"type":"expense","accountId":1,"amountEgp":180.0,"direction":"out","category":"أكل وشرب","note":"...","date":"YYYY-MM-DD"}
+                {"type":"transfer","fromAccountId":1,"toAccountId":2,"amountEgp":1000.0,"note":"...","date":"YYYY-MM-DD"}
+                {"type":"debt","personName":"...","amountEgp":500.0,"kind":"lent","note":"..."}
+            }
+            Only include "action" when the user is clearly asking to record/log a new expense, income, transfer, or debt.
+            For "direction": "out" for spending, "in" for income.
+            For "kind" in debt: "lent" means owed to the user (ليك), "borrowed" means user owes someone (عليك).
+        """.trimIndent()
+
+        val payload = JSONObject().apply {
+            put("systemInstruction", JSONObject().apply {
+                put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
+            })
+            put("contents", JSONArray().put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", message)))
+            }))
+            put("generationConfig", JSONObject().apply {
+                put("responseMimeType", "application/json")
+                put("temperature", 0.2)
+            })
+        }
+
+        val url = URL("$GEMINI_ENDPOINT?key=$apiKey")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 25_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        try {
+            conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload.toString()) }
+            if (conn.responseCode !in 200..299) error("Gemini HTTP ${conn.responseCode}")
+            val body = conn.inputStream.bufferedReader().readText()
+            val root = JSONObject(body)
+            val text = root.getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+            parseStructuredReply(text, home, usedGemini = true)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    internal fun parseStructuredReply(jsonText: String, home: HomeUiState, usedGemini: Boolean): AssistantReply {
+        val clean = jsonText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val obj = JSONObject(clean)
+        val reply = obj.optString("reply", "").trim()
+        val accounts = home.accounts.map { it.account }
+        val actObj = obj.optJSONObject("action")
+        val action: AssistantAction? = when (actObj?.optString("type")) {
+            "expense" -> {
+                val amt = egpToPiasters(actObj.optDouble("amountEgp", 0.0))
+                val accId = actObj.optLong("accountId", -1L)
+                val acc = accounts.firstOrNull { it.id == accId } ?: accounts.firstOrNull()
+                if (amt > 0L && acc != null) {
+                    val dir = if (actObj.optString("direction") == "in") "in" else "out"
+                    val cat = actObj.optString("category", "أخرى").ifBlank { "أخرى" }
+                    val date = actObj.optString("date", home.today.toString()).ifBlank { home.today.toString() }
+                    AssistantAction.AddExpense(
+                        accountId = acc.id,
+                        accountLabel = acc.displayLabel(),
+                        amountPiasters = amt,
+                        direction = dir,
+                        category = cat,
+                        note = actObj.optString("note", "").trim(),
+                        date = date
+                    )
+                } else null
+            }
+            "transfer" -> {
+                val amt = egpToPiasters(actObj.optDouble("amountEgp", 0.0))
+                val from = accounts.firstOrNull { it.id == actObj.optLong("fromAccountId", -1L) }
+                val to = accounts.firstOrNull { it.id == actObj.optLong("toAccountId", -1L) }
+                if (amt > 0L && from != null && to != null && from.id != to.id) {
+                    AssistantAction.AddTransfer(
+                        fromAccount = from,
+                        toAccount = to,
+                        amountPiasters = amt,
+                        date = actObj.optString("date", home.today.toString()).ifBlank { home.today.toString() },
+                        note = actObj.optString("note", "").trim()
+                    )
+                } else null
+            }
+            "debt" -> {
+                val amt = egpToPiasters(actObj.optDouble("amountEgp", 0.0))
+                val person = actObj.optString("personName", "").trim()
+                if (amt > 0L && person.isNotBlank()) {
+                    AssistantAction.AddDebt(
+                        personName = person,
+                        amountPiasters = amt,
+                        kind = if (actObj.optString("kind") == "borrowed") "borrowed" else "lent",
+                        note = actObj.optString("note", "").trim()
+                    )
+                } else null
+            }
+            else -> null
+        }
+        return AssistantReply(
+            text = reply.ifBlank { "تمام." },
+            action = action,
+            usedGemini = usedGemini
+        )
+    }
+
+    // ─── 100% On-Device Offline Engine ───────────────────────
+    fun askOffline(
+        message: String,
+        home: HomeUiState,
+        plan: PlanUiState,
+        isArabic: Boolean
+    ): AssistantReply {
+        val norm = normalizeDigits(message).trim()
+        val lower = norm.lowercase()
+        val accounts = home.accounts.map { it.account }
+
+        // 1) Quick-add expense/income detection (e.g., "صرفت 180 أكل من CIB", "spent 200 uber")
+        val amountMatch = Regex("""(\d+(?:[.,]\d{1,2})?)""").find(norm)
+        val wantsAddExpense = listOf("صرفت", "دفعت", "اشتريت", "مصروف", "خصم", "spent", "paid", "bought").any { it in lower }
+        val wantsAddIncome = listOf("دخل", "استلمت", "قبضت", "مرتب", "جالي", "received", "earned", "salary").any { it in lower }
+        val wantsDebt = listOf("سلفني", "سلفت", "ليه عندي", "ليا عند", "عليا ل", "دين", "owed", "owe", "lent", "borrowed").any { it in lower }
+
+        if (amountMatch != null && wantsDebt) {
+            val piasters = parseMoneyToPiasters(amountMatch.groupValues[1]) ?: 0L
+            if (piasters > 0L) {
+                val borrowed = listOf("سلفني", "ليه عندي", "عليا", "owe", "borrowed").any { it in lower }
+                val kind = if (borrowed) "borrowed" else "lent"
+                val person = norm.replace(amountMatch.value, "")
+                    .replace(Regex("سلفني|سلفت|ليه عندي|ليا عند|عليا ل|دين|جنيه|ج\\.م|egp|owed|owe|lent|borrowed", RegexOption.IGNORE_CASE), "")
+                    .trim()
+                    .ifBlank { if (isArabic) "شخص" else "Someone" }
+                val reply = if (isArabic) {
+                    "جاهز أسجّل الدين — راجع وأكد:"
+                } else {
+                    "Ready to log this debt — review and confirm:"
+                }
+                return AssistantReply(
+                    text = reply,
+                    action = AssistantAction.AddDebt(person, piasters, kind, "")
+                )
+            }
+        }
+
+        if (amountMatch != null && (wantsAddExpense || wantsAddIncome) && !lower.contains("كام") && !lower.contains("how much")) {
+            val piasters = parseMoneyToPiasters(amountMatch.groupValues[1]) ?: 0L
+            if (piasters > 0L && accounts.isNotEmpty()) {
+                val direction = if (wantsAddIncome && !wantsAddExpense) "in" else "out"
+                val matchedAcc = accounts.firstOrNull { acc ->
+                    val label = acc.displayLabel().lowercase()
+                    val bank = acc.bank.lowercase()
+                    (acc.last4.isNotBlank() && acc.last4 in lower) ||
+                        (bank.isNotBlank() && bank in lower) ||
+                        label.split(' ').any { part -> part.length >= 3 && part in lower }
+                } ?: accounts.first()
+                val category = detectOfflineCategory(lower, direction)
+                val note = norm.replace(amountMatch.value, "")
+                    .replace(Regex("صرفت|دفعت|اشتريت|مصروف|دخل|استلمت|قبضت|جنيه|ج\\.م|egp|من|على|في|spent|paid|bought|from|on", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                val reply = if (isArabic) "جاهز أسجّلها — راجع وأكد:" else "Ready to log — review and confirm:"
+                return AssistantReply(
+                    text = reply,
+                    action = AssistantAction.AddExpense(
+                        accountId = matchedAcc.id,
+                        accountLabel = matchedAcc.displayLabel(),
+                        amountPiasters = piasters,
+                        direction = direction,
+                        category = category,
+                        note = note.take(40),
+                        date = LocalDate.now().toString()
+                    )
+                )
+            }
+        }
+
+        // 2) Credit statement query
+        if (listOf("كريديت", "الكريديت", "الكشف", "أقساط", "اقساط", "credit", "statement", "installment").any { it in lower }) {
+            if (plan.creditStatements.isEmpty()) {
+                return AssistantReply(if (isArabic) "معندكش كروت كريديت مسجّلة حاليًا." else "You have no credit cards added yet.")
+            }
+            val lines = plan.creditStatements.map { c ->
+                val amt = formatEgp(c.statementAmount, isArabic)
+                val inst = if (c.activeInstallmentsCount > 0) {
+                    if (isArabic) " (شامل ${c.activeInstallmentsCount} أقساط: ${formatEgp(c.activeInstallmentsMonthly, true)}/شهر)"
+                    else " (incl. ${c.activeInstallmentsCount} installments: ${formatEgp(c.activeInstallmentsMonthly, false)}/mo)"
+                } else ""
+                if (isArabic) "• ${c.account.displayLabel()}: مستحق $amt حتى ${c.period.dueDate}$inst"
+                else "• ${c.account.displayLabel()}: $amt due ${c.period.dueDate}$inst"
+            }
+            return AssistantReply(lines.joinToString("\n"))
+        }
+
+        // 3) Top spending query
+        val ym = YearMonth.from(home.today).toString()
+        val monthOut = home.expenses.filter {
+            it.direction == "out" && it.date.startsWith(ym) && it.category != INTERNAL_TRANSFER_CATEGORY
+        }
+        if (listOf("أكتر", "اكتر", "أعلى", "اعلى", "top", "most").any { it in lower }) {
+            val grouped = monthOut.groupBy { it.category }
+                .mapValues { (_, list) -> list.sumOf { it.amount } }
+                .entries.sortedByDescending { it.value }
+            if (grouped.isEmpty()) {
+                return AssistantReply(if (isArabic) "مفيش مصاريف مسجّلة الشهر ده لسه." else "No expenses recorded this month yet.")
+            }
+            val top3 = grouped.take(3).mapIndexed { i, (cat, amt) ->
+                "${i + 1}. ${displayCategory(cat, isArabic)}: ${formatEgp(amt, isArabic)}"
+            }
+            val header = if (isArabic) "أكتر تصنيفات صرفت عليها الشهر ده:" else "Top spending categories this month:"
+            return AssistantReply("$header\n${top3.joinToString("\n")}")
+        }
+
+        // 4) Specific category spending query (e.g., "صرفت كام على الأكل؟")
+        val askedCat = detectOfflineCategoryOrNull(lower)
+        if (askedCat != null) {
+            val catItems = monthOut.filter { it.category == askedCat }
+            val sum = catItems.sumOf { it.amount }
+            val total = home.monthOut.coerceAtLeast(1L)
+            val pct = ((sum * 100L) / total).toInt()
+            val label = displayCategory(askedCat, isArabic)
+            val text = if (isArabic) {
+                "صرفت ${formatEgp(sum, true)} على $label الشهر ده (${catItems.size} عمليات) — بنسبة $pct% من مصاريفك."
+            } else {
+                "You spent ${formatEgp(sum, false)} on $label this month (${catItems.size} transactions) — $pct% of your spending."
+            }
+            return AssistantReply(text)
+        }
+
+        // 5) Debts query
+        if (listOf("ديون", "الديون", "ليك", "عليك", "debt", "debts").any { it in lower }) {
+            val active = plan.debts.filter { !it.settled }
+            if (active.isEmpty()) {
+                return AssistantReply(if (isArabic) "معندكش ديون نشطة حاليًا — كله صافي!" else "No active debts right now — all clear!")
+            }
+            val lent = active.filter { it.kind == "lent" }.sumOf { it.amount }
+            val borrowed = active.filter { it.kind == "borrowed" }.sumOf { it.amount }
+            return AssistantReply(
+                if (isArabic) "ديونك النشطة (${active.size}):\n• ليك عند الناس: ${formatEgp(lent, true)}\n• عليك: ${formatEgp(borrowed, true)}"
+                else "Active debts (${active.size}):\n• Owed to you: ${formatEgp(lent, false)}\n• You owe: ${formatEgp(borrowed, false)}"
+            )
+        }
+
+        // 6) Default: Monthly Summary
+        val totalCash = home.accounts.filter { it.account.kind != "credit" }.sumOf { it.balance }
+        val net = home.monthIn - home.monthOut
+        val summary = if (isArabic) {
+            "ملخص الشهر الحالي:\n• الرصيد المتاح: ${formatEgp(totalCash, true)}\n• الدخل: +${formatEgp(home.monthIn, true)}\n• الصرف: −${formatEgp(home.monthOut, true)}\n• الصافي: ${formatEgp(net, true)}"
+        } else {
+            "Current month summary:\n• Available cash: ${formatEgp(totalCash, false)}\n• Income: +${formatEgp(home.monthIn, false)}\n• Expenses: −${formatEgp(home.monthOut, false)}\n• Net: ${formatEgp(net, false)}"
+        }
+        return AssistantReply(summary)
+    }
+
+    private fun detectOfflineCategoryOrNull(lower: String): String? = when {
+        listOf("أكل", "اكل", "مطعم", "كافيه", "قهوة", "فطار", "غدا", "عشا", "سوبرماركت", "food", "coffee", "restaurant").any { it in lower } -> "أكل وشرب"
+        listOf("مواصلات", "أوبر", "اوبر", "بنزين", "تاكسي", "uber", "transport", "fuel", "gas").any { it in lower } -> "مواصلات"
+        listOf("فواتير", "فاتورة", "كهرباء", "انترنت", "نت", "موبايل", "فودافون", "we", "bill", "bills").any { it in lower } -> "فواتير"
+        listOf("تسوق", "شراء", "ملابس", "أمازون", "امازون", "نون", "shopping", "amazon", "noon").any { it in lower } -> "تسوق"
+        listOf("ترفيه", "سينما", "خروج", "entertainment", "cinema").any { it in lower } -> "ترفيه"
+        listOf("صحة", "صيدلية", "دكتور", "دواء", "health", "pharmacy", "doctor").any { it in lower } -> "صحة"
+        listOf("تعليم", "كورس", "كتاب", "education", "course").any { it in lower } -> "تعليم"
+        listOf("اشتراكات", "اشتراك", "نتفليكس", "سبوتيفاي", "subscription", "netflix").any { it in lower } -> "اشتراكات"
+        listOf("مرتب", "راتب", "salary").any { it in lower } -> "مرتب"
+        else -> null
+    }
+
+    private fun detectOfflineCategory(lower: String, direction: String): String =
+        detectOfflineCategoryOrNull(lower) ?: if (direction == "in") "تحويل وارد" else "أخرى"
+}

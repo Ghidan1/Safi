@@ -79,6 +79,7 @@ fun SafiApp(
     var showAccountPicker by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showSmsFilter by remember { mutableStateOf(false) }
+    var showAssistant by remember { mutableStateOf(false) }
     var showAddExpense by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<Expense?>(null) }
     var showTransfer by remember { mutableStateOf(false) }
@@ -245,6 +246,7 @@ fun SafiApp(
                         onSelectAccount = vm::selectAccount,
                         onTogglePrivacy = vm::togglePrivacy,
                         onOpenAccountPicker = { showAccountPicker = true },
+                        onOpenAssistant = { showAssistant = true },
                         onOpenSettings = { showSettings = true },
                         onOpenAddExpense = { showAddExpense = true },
                         onOpenTransfer = { showTransfer = true },
@@ -487,6 +489,20 @@ fun SafiApp(
             accounts = accounts,
             onSaved = { scope.launch { snackbarHostState.showSnackbar(savedMsg) } },
             onDismiss = { showSmsFilter = false }
+        )
+    }
+
+    if (showAssistant) {
+        AssistantSheet(
+            homeState = homeState,
+            planState = planState,
+            isArabic = isArabic,
+            onConfirmExpense = vm::saveExpense,
+            onConfirmTransfer = { tr ->
+                vm.transfer(tr.fromAccount, tr.toAccount, tr.amountPiasters, tr.date, tr.note)
+            },
+            onConfirmDebt = vm::saveDebt,
+            onDismiss = { showAssistant = false }
         )
     }
 }

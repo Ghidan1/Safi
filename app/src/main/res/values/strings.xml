@@ -227,6 +227,25 @@
     <string name="sms_filter_ignored_hint">Word to ignore…</string>
     <string name="sms_filter_saved">Filter settings saved</string>
 
+    <!-- Safi AI Assistant -->
+    <string name="ai_title">Safi Assistant</string>
+    <string name="ai_mode_gemini">Gemini</string>
+    <string name="ai_mode_offline">Offline</string>
+    <string name="ai_placeholder">Ask or log naturally…</string>
+    <string name="ai_welcome">Ask about your spending, credit statement, or type something like "Spent 180 on food from CIB".</string>
+    <string name="ai_chip_summary">Month summary</string>
+    <string name="ai_chip_top">Top spending?</string>
+    <string name="ai_chip_credit">Credit due?</string>
+    <string name="ai_confirm_save">Confirm &amp; Save ✓</string>
+    <string name="ai_saved_badge">Saved ✓</string>
+    <string name="ai_thinking">Thinking…</string>
+    <string name="ai_key_title">Gemini API Key (Optional)</string>
+    <string name="ai_key_subtitle_set">Connected — using Gemini 2.5 Flash</string>
+    <string name="ai_key_subtitle_empty">Offline mode — tap to add free Gemini key</string>
+    <string name="ai_key_hint">Paste your free key from aistudio.google.com/apikey</string>
+    <string name="ai_key_privacy">Stored locally on your device only. Raw SMS messages are never sent.</string>
+    <string name="ai_key_saved">API key updated</string>
+
     <!-- Notification channel -->
     <string name="notif_channel_bank">Bank Alerts</string>
     <string name="notif_channel_bank_desc">Instant notifications when a bank transaction is captured</string>

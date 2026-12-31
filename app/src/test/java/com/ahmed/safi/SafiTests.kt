@@ -228,4 +228,41 @@ class SafiTests {
         assertEquals("2026-12-31", parsedUber.date)
         assertEquals("09:04", parsedUber.time)
     }
+
+    @Test
+    fun safiAssistant_offlineAndStructuredParsing() {
+        val acc1 = Account(id = 1, name = "CIB 5037", bank = "CIB", kind = "debit", last4 = "5037", shortName = "CIB 5037")
+        val acc2 = Account(id = 2, name = "NBE 0495", bank = "NBE", kind = "debit", last4 = "0495", shortName = "NBE 0495")
+        val home = com.ahmed.safi.ui.HomeUiState(
+            accounts = listOf(
+                com.ahmed.safi.ui.AccountWithBalance(acc1, 1500000L),
+                com.ahmed.safi.ui.AccountWithBalance(acc2, 500000L)
+            ),
+            monthIn = 2000000L,
+            monthOut = 450000L,
+            today = LocalDate.of(2026, 12, 31)
+        )
+        val plan = com.ahmed.safi.ui.PlanUiState()
+
+        // Offline natural expense logging
+        val expReply = com.ahmed.safi.ai.SafiAssistant.askOffline("صرفت 180 جنيه أكل من CIB", home, plan, isArabic = true)
+        val expAct = expReply.action as? com.ahmed.safi.ai.AssistantAction.AddExpense
+        assertNotNull(expAct)
+        assertEquals(18000L, expAct!!.amountPiasters)
+        assertEquals("أكل وشرب", expAct.category)
+        assertEquals(1L, expAct.accountId)
+        assertEquals("out", expAct.direction)
+
+        // Gemini structured JSON reply parsing
+        val geminiJson = """
+            {"reply":"سجلتلك التحويل","action":{"type":"transfer","fromAccountId":2,"toAccountId":1,"amountEgp":1000,"note":"تحويل","date":"2026-12-31"}}
+        """.trimIndent()
+        val parsed = com.ahmed.safi.ai.SafiAssistant.parseStructuredReply(geminiJson, home, usedGemini = true)
+        assertTrue(parsed.usedGemini)
+        val trAct = parsed.action as? com.ahmed.safi.ai.AssistantAction.AddTransfer
+        assertNotNull(trAct)
+        assertEquals(100000L, trAct!!.amountPiasters)
+        assertEquals(2L, trAct.fromAccount.id)
+        assertEquals(1L, trAct.toAccount.id)
+    }
 }

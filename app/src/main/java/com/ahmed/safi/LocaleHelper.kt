@@ -88,6 +88,15 @@ object AppPrefs {
             .putBoolean(KEY_SMS_KEYWORDS_INIT, true)
             .apply()
     }
+
+    fun getGeminiApiKey(ctx: Context): String =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("gemini_api_key", "")?.trim().orEmpty()
+
+    fun setGeminiApiKey(ctx: Context, key: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("gemini_api_key", key.trim())
+            .apply()
+    }
 }
 
 object LocaleHelper {
