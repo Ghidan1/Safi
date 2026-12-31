@@ -54,13 +54,16 @@ data class AssistantReply(
 )
 
 object SafiAssistant {
-    private const val GEMINI_ENDPOINT =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+    private val GEMINI_MODELS = listOf(
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-1.5-flash"
+    )
 
     /**
-     * Answers the user using Gemini 2.5 Flash if an API key is provided (sending ONLY
-     * aggregated privacy-safe financial summaries — NEVER raw SMS text), with automatic
-     * fallback to the 100% on-device offline engine.
+     * Answers the user using Gemini if an API key is provided (sending ONLY aggregated
+     * privacy-safe summaries — NEVER raw SMS text). If Gemini fails while a key is set,
+     * returns a clear error note so the user knows why instead of silently dumping offline text.
      */
     suspend fun ask(
         userMessage: String,
@@ -75,10 +78,21 @@ object SafiAssistant {
         }
 
         if (apiKey.isNotBlank()) {
-            val geminiResult = runCatching {
+            val geminiRes = runCatching {
                 askGemini(trimmed, homeState, planState, isArabic, apiKey)
-            }.getOrNull()
-            if (geminiResult != null) return geminiResult
+            }
+            geminiRes.onSuccess { return it }
+            val errMsg = geminiRes.exceptionOrNull()?.message.orEmpty()
+            val hint = if (!apiKey.startsWith("AIza")) {
+                if (isArabic) "\nملاحظة: مفتاح Google AI Studio الصحيح بيبدأ بـ AIza..."
+                else "\nNote: A Google AI Studio API key starts with AIza..."
+            } else ""
+            val fallbackMsg = if (isArabic) {
+                "تعذر الاتصال بـ Gemini ($errMsg).$hint"
+            } else {
+                "Could not reach Gemini ($errMsg).$hint"
+            }
+            return AssistantReply(text = fallbackMsg, usedGemini = false)
         }
 
         return askOffline(trimmed, homeState, planState, isArabic)
@@ -138,7 +152,7 @@ object SafiAssistant {
                 plan.debts.filter { !it.settled }.forEach { d ->
                     put(JSONObject().apply {
                         put("person", d.personName)
-                        put("kind", d.kind) // lent = owed to user, borrowed = user owes
+                        put("kind", d.kind)
                         put("amountEgp", d.amount / 100.0)
                     })
                 }
@@ -146,7 +160,7 @@ object SafiAssistant {
         }
     }
 
-    // ─── Gemini 2.5 Flash Client ─────────────────────────────
+    // ─── Gemini Client with Automatic Model Fallback ─────────
     private suspend fun askGemini(
         message: String,
         home: HomeUiState,
@@ -156,9 +170,9 @@ object SafiAssistant {
     ): AssistantReply = withContext(Dispatchers.IO) {
         val contextJson = buildAggregatedContext(home, plan).toString()
         val langInstruction = if (isArabic) {
-            "Respond concisely in friendly Egyptian Arabic (2-4 short lines max)."
+            "Respond naturally and concisely in friendly Egyptian Arabic (2-4 short lines max)."
         } else {
-            "Respond concisely in clear English (2-4 short lines max)."
+            "Respond naturally and concisely in clear English (2-4 short lines max)."
         }
         val systemPrompt = """
             You are Safi Assistant, a calm minimalist personal finance assistant inside the Safi Android app (Egypt, EGP).
@@ -178,6 +192,7 @@ object SafiAssistant {
                 {"type":"debt","personName":"...","amountEgp":500.0,"kind":"lent","note":"..."}
             }
             Only include "action" when the user is clearly asking to record/log a new expense, income, transfer, or debt.
+            For greetings or general chat, just reply warmly and naturally with "action": null.
             For "direction": "out" for spending, "in" for income.
             For "kind" in debt: "lent" means owed to the user (ليك), "borrowed" means user owes someone (عليك).
         """.trimIndent()
@@ -192,33 +207,46 @@ object SafiAssistant {
             }))
             put("generationConfig", JSONObject().apply {
                 put("responseMimeType", "application/json")
-                put("temperature", 0.2)
+                put("temperature", 0.3)
             })
         }
 
-        val url = URL("$GEMINI_ENDPOINT?key=$apiKey")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 15_000
-            readTimeout = 25_000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        var lastError = "Unknown error"
+        for (model in GEMINI_MODELS) {
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 25_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("x-goog-api-key", apiKey)
+            }
+            try {
+                conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload.toString()) }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    val body = conn.inputStream.bufferedReader().readText()
+                    val root = JSONObject(body)
+                    val text = root.getJSONArray("candidates")
+                        .getJSONObject(0)
+                        .getJSONObject("content")
+                        .getJSONArray("parts")
+                        .getJSONObject(0)
+                        .getString("text")
+                    return@withContext parseStructuredReply(text, home, usedGemini = true)
+                }
+                val errBody = runCatching { conn.errorStream?.bufferedReader()?.readText().orEmpty() }.getOrDefault("")
+                val apiMsg = runCatching { JSONObject(errBody).getJSONObject("error").optString("message") }.getOrDefault("")
+                lastError = if (apiMsg.isNotBlank()) "HTTP $code: $apiMsg" else "HTTP $code"
+                if (code != 404 && code != 503) {
+                    error(lastError)
+                }
+            } finally {
+                conn.disconnect()
+            }
         }
-        try {
-            conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload.toString()) }
-            if (conn.responseCode !in 200..299) error("Gemini HTTP ${conn.responseCode}")
-            val body = conn.inputStream.bufferedReader().readText()
-            val root = JSONObject(body)
-            val text = root.getJSONArray("candidates")
-                .getJSONObject(0)
-                .getJSONObject("content")
-                .getJSONArray("parts")
-                .getJSONObject(0)
-                .getString("text")
-            parseStructuredReply(text, home, usedGemini = true)
-        } finally {
-            conn.disconnect()
-        }
+        error(lastError)
     }
 
     internal fun parseStructuredReply(jsonText: String, home: HomeUiState, usedGemini: Boolean): AssistantReply {
@@ -292,6 +320,14 @@ object SafiAssistant {
         val norm = normalizeDigits(message).trim()
         val lower = norm.lowercase()
         val accounts = home.accounts.map { it.account }
+
+        // 0) Friendly greetings
+        if (listOf("مساء الخير", "صباح الخير", "اهلا", "أهلا", "السلام عليكم", "ازيك", "إزيك", "هاي", "hello", "hi", "hey").any { lower == it || lower.startsWith("$it ") }) {
+            return AssistantReply(
+                if (isArabic) "أهلًا بيك! أقدر أساعدك إزاي النهارده؟ اسألني عن مصاريفك أو قولي عملية أسجّلها لك."
+                else "Hey! How can I help today? Ask about your spending or tell me a transaction to log."
+            )
+        }
 
         // 1) Quick-add expense/income detection (e.g., "صرفت 180 أكل من CIB", "spent 200 uber")
         val amountMatch = Regex("""(\d+(?:[.,]\d{1,2})?)""").find(norm)
