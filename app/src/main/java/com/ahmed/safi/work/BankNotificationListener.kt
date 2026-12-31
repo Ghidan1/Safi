@@ -106,10 +106,40 @@ class BankNotificationListener : NotificationListenerService() {
         val defaultSmsPkg = runCatching { Telephony.Sms.getDefaultSmsPackage(applicationContext) }.getOrNull()
         if (!BankNotifHelper.isAllowedSmsPackage(sbn.packageName, defaultSmsPkg)) return
         val extras = sbn.notification?.extras ?: return
+
+        // Extract sender + body across standard AND Google Messages MessagingStyle notifications
+        var msgSender = ""
+        var msgBody = ""
+        @Suppress("DEPRECATION")
+        val messagesArr = extras.getParcelableArray("android.messages")
+        if (messagesArr != null && messagesArr.isNotEmpty()) {
+            val lastBundle = messagesArr.lastOrNull() as? android.os.Bundle
+            if (lastBundle != null) {
+                msgBody = lastBundle.getCharSequence("text")?.toString().orEmpty()
+                msgSender = lastBundle.getCharSequence("sender")?.toString().orEmpty()
+                if (msgSender.isBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    @Suppress("DEPRECATION")
+                    val person = lastBundle.getParcelable<android.app.Person>("sender_person")
+                    msgSender = person?.name?.toString().orEmpty()
+                }
+            }
+        }
+
         val title = extras.getCharSequence("android.title")?.toString().orEmpty()
+        val convTitle = extras.getCharSequence("android.conversationTitle")?.toString().orEmpty()
+        val subText = extras.getCharSequence("android.subText")?.toString().orEmpty()
+        val senderCombined = listOf(msgSender, title, convTitle, subText)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" ")
+
         val bigText = extras.getCharSequence("android.bigText")?.toString().orEmpty()
-        val text = bigText.ifBlank { extras.getCharSequence("android.text")?.toString().orEmpty() }
-        val combined = listOf(title, text).filter { it.isNotBlank() }.joinToString("\n").trim()
+        val textLines = extras.getCharSequenceArray("android.textLines")
+            ?.lastOrNull()?.toString().orEmpty()
+        val plainText = extras.getCharSequence("android.text")?.toString().orEmpty()
+        val bestBody = listOf(msgBody, bigText, textLines, plainText).firstOrNull { it.isNotBlank() }.orEmpty()
+
+        val combined = listOf(senderCombined, bestBody).filter { it.isNotBlank() }.joinToString("\n").trim()
         if (combined.length < 12) return
 
         val filterCfg = com.ahmed.safi.AppPrefs.getSmsFilterConfig(applicationContext)
@@ -126,7 +156,7 @@ class BankNotificationListener : NotificationListenerService() {
                 linked.forEach { if (it.last4.isNotBlank()) add(it.last4) }
             }
 
-            if (!SmsParser.passesFilter(title, combined, filterCfg, knownDigits)) return@launch
+            if (!SmsParser.passesFilter(senderCombined, combined, filterCfg, knownDigits)) return@launch
             val parsed = SmsParser.parseAny(combined) ?: return@launch
             val matchedAccountId = SmsParser.resolveAccountId(parsed, accounts, combined, linked)
 

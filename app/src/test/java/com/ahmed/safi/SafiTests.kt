@@ -215,5 +215,17 @@ class SafiTests {
 
         // Wrong sender when allowedSenders is set -> REJECT
         assertFalse(SmsParser.passesFilter("RandomApp", cibSms, cfg, known))
+
+        // Exact CIB Uber credit card SMS from real phone notification -> PASS & parse cleanly
+        val cibUber = "Your credit card ending with#7900 was charged for EGP 259.95 at Uber on 31/12/26 at 09:04. Card available limit is EGP 77382.69. For more details, please visit https://cib.eg/mb"
+        assertTrue(SmsParser.passesFilter("CIB", cibUber, cfg, known))
+        val parsedUber = SmsParser.parse(cibUber)
+        assertNotNull(parsedUber)
+        assertEquals("7900", parsedUber!!.last4)
+        assertEquals(25995L, parsedUber.amount)
+        assertEquals("out", parsedUber.direction)
+        assertEquals("Uber", parsedUber.merchant)
+        assertEquals("2026-12-31", parsedUber.date)
+        assertEquals("09:04", parsedUber.time)
     }
 }
