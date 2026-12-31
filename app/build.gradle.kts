@@ -12,8 +12,8 @@ android {
         applicationId = "com.ahmed.safi"
         minSdk = 24
         targetSdk = 34
-        versionCode = 17
-        versionName = "1.5.4"
+        versionCode = 18
+        versionName = "1.5.5"
     }
 
     signingConfigs {

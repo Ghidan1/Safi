@@ -97,6 +97,51 @@ object AppPrefs {
             .putString("gemini_api_key", key.trim())
             .apply()
     }
+
+    fun getAiChatHistory(ctx: Context, todayDate: String): List<Pair<Boolean, String>> {
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val savedDate = sp.getString("ai_chat_date", "")
+        if (savedDate != todayDate) {
+            sp.edit().remove("ai_chat_json").putString("ai_chat_date", todayDate).apply()
+            return emptyList()
+        }
+        val raw = sp.getString("ai_chat_json", "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val text = obj.optString("t", "")
+                    if (text.isNotBlank()) add(obj.optBoolean("u", false) to text)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveAiChatHistory(ctx: Context, todayDate: String, messages: List<Pair<Boolean, String>>) {
+        val arr = org.json.JSONArray().apply {
+            messages.takeLast(40).forEach { (isUser, text) ->
+                if (text.isNotBlank()) {
+                    put(org.json.JSONObject().apply {
+                        put("u", isUser)
+                        put("t", text)
+                    })
+                }
+            }
+        }
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("ai_chat_date", todayDate)
+            .putString("ai_chat_json", arr.toString())
+            .apply()
+    }
+
+    fun clearAiChatHistory(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove("ai_chat_json")
+            .remove("ai_chat_date")
+            .apply()
+    }
 }
 
 object LocaleHelper {

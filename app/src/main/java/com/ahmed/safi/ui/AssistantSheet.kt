@@ -27,7 +27,9 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.SwapHoriz
+import java.time.LocalDate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -98,10 +100,22 @@ fun AssistantSheet(
     var thinking by remember { mutableStateOf(false) }
 
     val welcomeText = stringResource(R.string.ai_welcome)
+    var chatDate by remember { mutableStateOf(LocalDate.now().toString()) }
     val messages = remember {
-        mutableStateListOf(
-            UiChatMessage(id = 1L, isUser = false, text = welcomeText)
-        )
+        mutableStateListOf<UiChatMessage>().apply {
+            add(UiChatMessage(id = 1L, isUser = false, text = welcomeText))
+            val saved = AppPrefs.getAiChatHistory(ctx, chatDate)
+            saved.forEachIndexed { idx, (isUser, text) ->
+                add(UiChatMessage(id = 100L + idx, isUser = isUser, text = text))
+            }
+        }
+    }
+
+    fun resetChat(newDate: String = LocalDate.now().toString()) {
+        AppPrefs.clearAiChatHistory(ctx)
+        chatDate = newDate
+        messages.clear()
+        messages += UiChatMessage(id = 1L, isUser = false, text = welcomeText)
     }
 
     LaunchedEffect(messages.size) {
@@ -113,9 +127,14 @@ fun AssistantSheet(
     fun sendQuery(text: String) {
         val q = text.trim()
         if (q.isBlank() || thinking) return
+        val todayNow = LocalDate.now().toString()
+        if (todayNow != chatDate) {
+            resetChat(todayNow)
+        }
         val history = messages.drop(1).map { it.isUser to it.text }
         input = ""
         messages += UiChatMessage(id = System.nanoTime(), isUser = true, text = q)
+        AppPrefs.saveAiChatHistory(ctx, todayNow, messages.drop(1).map { it.isUser to it.text })
         thinking = true
         scope.launch {
             val reply = SafiAssistant.ask(q, homeState, planState, isArabic, apiKey, history)
@@ -125,6 +144,7 @@ fun AssistantSheet(
                 text = reply.text,
                 action = reply.action
             )
+            AppPrefs.saveAiChatHistory(ctx, LocalDate.now().toString(), messages.drop(1).map { it.isUser to it.text })
             thinking = false
         }
     }
@@ -180,6 +200,16 @@ fun AssistantSheet(
                             color = if (apiKey.isNotBlank()) SafiMint else cs.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
+                    }
+                    if (messages.size > 1 && !thinking) {
+                        IconButton(onClick = { resetChat() }, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                Icons.Default.DeleteOutline,
+                                contentDescription = if (isArabic) "مسح المحادثة" else "Clear chat",
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
