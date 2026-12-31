@@ -863,6 +863,33 @@ fun SmsImportSheet(
                     )
                 }
             } else {
+                val selectableVisible = visibleIndexed.filter { (_, r) -> r.parsed != null && !r.duplicate }
+                if (selectableVisible.isNotEmpty()) {
+                    val selectedInVisible = selectableVisible.count { (idx, _) -> rowSelected[idx] != false }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "$selectedInVisible / ${selectableVisible.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = {
+                                val target = selectedInVisible == 0
+                                selectableVisible.forEach { (idx, _) -> rowSelected[idx] = target }
+                            }
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (selectedInVisible > 0) R.string.sms_deselect_all else R.string.sms_select_all
+                                )
+                            )
+                        }
+                    }
+                }
                 visibleIndexed.forEach { (idx, row) ->
                     val checked = rowSelected[idx] != false && !row.duplicate
                     Surface(

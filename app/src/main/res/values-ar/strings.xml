@@ -210,6 +210,8 @@
     <string name="sms_range_3m">3 شهور</string>
     <string name="sms_range_6m">6 شهور</string>
     <string name="sms_range_1y">سنة</string>
+    <string name="sms_select_all">تحديد الكل</string>
+    <string name="sms_deselect_all">إلغاء الكل</string>
 
     <!-- Bank SMS Filter -->
     <string name="sms_filter_title">فلتر رسائل البنوك</string>
