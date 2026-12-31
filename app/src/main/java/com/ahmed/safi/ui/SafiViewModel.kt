@@ -42,6 +42,7 @@ data class HomeUiState(
     val monthIn: Long = 0L,
     val monthOut: Long = 0L,
     val expenses: List<Expense> = emptyList(),
+    val allExpenses: List<Expense> = emptyList(),
     val pending: List<PendingTransaction> = emptyList(),
     val today: LocalDate = LocalDate.now()
 )
@@ -172,6 +173,7 @@ class SafiViewModel(app: Application) : AndroidViewModel(app) {
             monthIn = monthIn,
             monthOut = monthOut,
             expenses = visibleExpenses,
+            allExpenses = allExpenses,
             pending = pending,
             today = today
         )

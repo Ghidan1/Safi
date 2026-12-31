@@ -72,7 +72,8 @@ object SafiAssistant {
         homeState: HomeUiState,
         planState: PlanUiState,
         isArabic: Boolean,
-        apiKey: String
+        apiKey: String,
+        history: List<Pair<Boolean, String>> = emptyList()
     ): AssistantReply {
         val trimmed = userMessage.trim()
         if (trimmed.isBlank()) {
@@ -81,7 +82,7 @@ object SafiAssistant {
 
         if (apiKey.isNotBlank()) {
             val geminiRes = runCatching {
-                askGemini(trimmed, homeState, planState, isArabic, apiKey)
+                askGemini(trimmed, homeState, planState, isArabic, apiKey, history)
             }
             geminiRes.onSuccess { return it }
             val errMsg = geminiRes.exceptionOrNull()?.message.orEmpty()
@@ -96,31 +97,90 @@ object SafiAssistant {
         return askOffline(trimmed, homeState, planState, isArabic)
     }
 
-    // ─── Privacy-Safe Aggregated Summary Context ─────────────
+    // ─── Privacy-Safe Financial Context (No raw SMS text) ────
     private fun buildAggregatedContext(home: HomeUiState, plan: PlanUiState): JSONObject {
         val today = home.today
+        val todayStr = today.toString()
         val ym = YearMonth.from(today).toString()
-        val monthExp = home.expenses.filter { it.date.startsWith(ym) && it.category != INTERNAL_TRANSFER_CATEGORY }
+        val allExp = home.allExpenses.ifEmpty { home.expenses }
+        val accLabels = home.accounts.associate { it.account.id to it.account.displayLabel() }
+        val monthExp = allExp.filter { it.date.startsWith(ym) && it.category != INTERNAL_TRANSFER_CATEGORY }
         val byCategory = monthExp
             .filter { it.direction == "out" }
             .groupBy { it.category }
             .mapValues { (_, list) -> list.sumOf { it.amount } / 100.0 }
 
+        val sortedRecent = allExp
+            .sortedWith(compareByDescending<com.ahmed.safi.data.Expense> { it.date }.thenByDescending { it.id })
+        val todayList = sortedRecent.filter { it.date == todayStr }
+        val recent60 = sortedRecent.take(60)
+
         return JSONObject().apply {
-            put("today", today.toString())
+            put("today", todayStr)
             put("currency", "EGP")
-            put("monthIncomeEgp", home.monthIn / 100.0)
-            put("monthExpenseEgp", home.monthOut / 100.0)
+            put("monthIncomeEgp", monthExp.filter { it.direction == "in" }.sumOf { it.amount } / 100.0)
+            put("monthExpenseEgp", monthExp.filter { it.direction == "out" }.sumOf { it.amount } / 100.0)
+            put("todayExpenseEgp", todayList.filter { it.direction == "out" && it.category != INTERNAL_TRANSFER_CATEGORY }.sumOf { it.amount } / 100.0)
             put("accounts", JSONArray().apply {
                 home.accounts.forEach { a ->
+                    val accTodayOut = todayList
+                        .filter { it.accountId == a.account.id && it.direction == "out" && it.category != INTERNAL_TRANSFER_CATEGORY }
+                        .sumOf { it.amount } / 100.0
+                    val accMonthOut = monthExp
+                        .filter { it.accountId == a.account.id && it.direction == "out" }
+                        .sumOf { it.amount } / 100.0
                     put(JSONObject().apply {
                         put("id", a.account.id)
                         put("label", a.account.displayLabel())
                         put("kind", a.account.kind)
                         put("balanceEgp", a.balance / 100.0)
+                        put("todayOutEgp", accTodayOut)
+                        put("monthOutEgp", accMonthOut)
                     })
                 }
             })
+            put("todayTransactions", JSONArray().apply {
+                todayList.forEach { e ->
+                    put(JSONObject().apply {
+                        put("accountId", e.accountId)
+                        put("account", accLabels[e.accountId] ?: "#${e.accountId}")
+                        put("amountEgp", e.amount / 100.0)
+                        put("direction", e.direction)
+                        put("category", e.category)
+                        if (e.note.isNotBlank()) put("note", e.note.take(80))
+                    })
+                }
+            })
+            put("recentTransactions", JSONArray().apply {
+                recent60.forEach { e ->
+                    put(JSONObject().apply {
+                        put("date", e.date)
+                        put("accountId", e.accountId)
+                        put("account", accLabels[e.accountId] ?: "#${e.accountId}")
+                        put("amountEgp", e.amount / 100.0)
+                        put("direction", e.direction)
+                        put("category", e.category)
+                        if (e.note.isNotBlank()) put("note", e.note.take(60))
+                    })
+                }
+            })
+            if (home.pending.isNotEmpty()) {
+                put("pendingUnconfirmedTransactions", JSONArray().apply {
+                    home.pending.take(20).forEach { p ->
+                        val matchedAcc = home.accounts.firstOrNull {
+                            p.last4.isNotBlank() && it.account.last4.equals(p.last4, ignoreCase = true)
+                        }?.account?.displayLabel() ?: p.last4.ifBlank { "غير محدد" }
+                        put(JSONObject().apply {
+                            put("date", p.date)
+                            put("account", matchedAcc)
+                            put("amountEgp", p.amount / 100.0)
+                            put("direction", p.direction)
+                            put("category", p.category)
+                            if (p.note.isNotBlank()) put("note", p.note.take(60))
+                        })
+                    }
+                })
+            }
             put("monthSpendingByCategoryEgp", JSONObject().apply {
                 byCategory.forEach { (k, v) -> put(k, v) }
             })
@@ -164,19 +224,26 @@ object SafiAssistant {
         home: HomeUiState,
         plan: PlanUiState,
         isArabic: Boolean,
-        apiKey: String
+        apiKey: String,
+        history: List<Pair<Boolean, String>>
     ): AssistantReply = withContext(Dispatchers.IO) {
         val contextJson = buildAggregatedContext(home, plan).toString()
         val langInstruction = if (isArabic) {
-            "Respond naturally and concisely in friendly Egyptian Arabic (2-4 short lines max)."
+            "Respond naturally, smartly, and concisely in friendly Egyptian Arabic (2-5 short lines max). NEVER repeat greetings like 'أهلاً بك' mid-conversation."
         } else {
-            "Respond naturally and concisely in clear English (2-4 short lines max)."
+            "Respond naturally, smartly, and concisely in clear English (2-5 short lines max). Never repeat greetings mid-conversation."
         }
         val systemPrompt = """
-            You are Safi Assistant, a calm minimalist personal finance assistant inside the Safi Android app (Egypt, EGP).
+            You are Safi Assistant, a sharp, helpful personal finance assistant inside the Safi Android app (Egypt, EGP).
             $langInstruction
-            User's current aggregated financial summary (JSON):
+            User's live financial data (JSON):
             $contextJson
+
+            Rules:
+            - Always inspect todayTransactions, recentTransactions, pendingUnconfirmedTransactions, and accounts carefully before answering.
+            - NEVER invent numbers. If a transaction is in pendingUnconfirmedTransactions (not yet confirmed), mention that clearly!
+            - If the user asks about a specific account (e.g. NBE, CIB, Instapay) or date (today, yesterday, this week, this month), sum and list the exact matching items from the JSON.
+            - Remember previous messages in the conversation and answer follow-up questions directly without re-introducing yourself.
 
             Valid Arabic expense categories: ${EXPENSE_CATEGORIES.joinToString(", ")}
             Valid Arabic income categories: ${INCOME_CATEGORIES.joinToString(", ")}
@@ -190,19 +257,30 @@ object SafiAssistant {
                 {"type":"debt","personName":"...","amountEgp":500.0,"kind":"lent","note":"..."}
             }
             Only include "action" when the user is clearly asking to record/log a new expense, income, transfer, or debt.
-            For greetings or general chat, just reply warmly and naturally with "action": null.
             For "direction": "out" for spending, "in" for income.
             For "kind" in debt: "lent" means owed to the user (ليك), "borrowed" means user owes someone (عليك).
         """.trimIndent()
+
+        val contentsArray = JSONArray().apply {
+            history.takeLast(10).forEach { (isUser, text) ->
+                if (text.isNotBlank()) {
+                    put(JSONObject().apply {
+                        put("role", if (isUser) "user" else "model")
+                        put("parts", JSONArray().put(JSONObject().put("text", text)))
+                    })
+                }
+            }
+            put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", message)))
+            })
+        }
 
         val payload = JSONObject().apply {
             put("systemInstruction", JSONObject().apply {
                 put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
             })
-            put("contents", JSONArray().put(JSONObject().apply {
-                put("role", "user")
-                put("parts", JSONArray().put(JSONObject().put("text", message)))
-            }))
+            put("contents", contentsArray)
             put("generationConfig", JSONObject().apply {
                 put("responseMimeType", "application/json")
             })

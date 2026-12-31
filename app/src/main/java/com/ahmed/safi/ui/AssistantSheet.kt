@@ -113,11 +113,12 @@ fun AssistantSheet(
     fun sendQuery(text: String) {
         val q = text.trim()
         if (q.isBlank() || thinking) return
+        val history = messages.drop(1).map { it.isUser to it.text }
         input = ""
         messages += UiChatMessage(id = System.nanoTime(), isUser = true, text = q)
         thinking = true
         scope.launch {
-            val reply = SafiAssistant.ask(q, homeState, planState, isArabic, apiKey)
+            val reply = SafiAssistant.ask(q, homeState, planState, isArabic, apiKey, history)
             messages += UiChatMessage(
                 id = System.nanoTime(),
                 isUser = false,
