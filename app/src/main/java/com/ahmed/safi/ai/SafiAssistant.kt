@@ -55,9 +55,11 @@ data class AssistantReply(
 
 object SafiAssistant {
     private val GEMINI_MODELS = listOf(
-        "gemini-2.5-flash",
-        "gemini-2.0-flash",
-        "gemini-1.5-flash"
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash"
     )
 
     /**
@@ -203,53 +205,111 @@ object SafiAssistant {
             }))
             put("generationConfig", JSONObject().apply {
                 put("responseMimeType", "application/json")
-                put("temperature", 0.3)
             })
         }
 
-        val endpoints = listOf(
-            { m: String -> "https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent" },
-            { m: String -> "https://aiplatform.googleapis.com/v1/publishers/google/models/$m:generateContent" }
-        )
-
-        var lastError = "Unknown error"
-        for (endpointFor in endpoints) {
-            for (model in GEMINI_MODELS) {
-                val url = URL(endpointFor(model))
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15_000
-                    readTimeout = 25_000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("x-goog-api-key", apiKey)
+        fun callEndpoint(endpointUrl: String): Pair<Int, String> {
+            val conn = (URL(endpointUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 25_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("x-goog-api-key", apiKey)
+            }
+            return try {
+                conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload.toString()) }
+                val code = conn.responseCode
+                val body = if (code in 200..299) {
+                    conn.inputStream.bufferedReader().readText()
+                } else {
+                    runCatching { conn.errorStream?.bufferedReader()?.readText().orEmpty() }.getOrDefault("")
                 }
-                try {
-                    conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload.toString()) }
-                    val code = conn.responseCode
-                    if (code in 200..299) {
-                        val body = conn.inputStream.bufferedReader().readText()
-                        val root = JSONObject(body)
-                        val text = root.getJSONArray("candidates")
-                            .getJSONObject(0)
-                            .getJSONObject("content")
-                            .getJSONArray("parts")
-                            .getJSONObject(0)
-                            .getString("text")
-                        return@withContext parseStructuredReply(text, home, usedGemini = true)
-                    }
-                    val errBody = runCatching { conn.errorStream?.bufferedReader()?.readText().orEmpty() }.getOrDefault("")
-                    val apiMsg = runCatching { JSONObject(errBody).getJSONObject("error").optString("message") }.getOrDefault("")
-                    lastError = if (apiMsg.isNotBlank()) "HTTP $code: $apiMsg" else "HTTP $code"
-                    // On 403 (service blocked on this host), break inner model loop to try the other Google host
-                    if (code == 403) break
-                    if (code != 404 && code != 503) error(lastError)
-                } finally {
-                    conn.disconnect()
-                }
+                code to body
+            } finally {
+                conn.disconnect()
             }
         }
-        error(lastError)
+
+        fun extractReply(body: String): AssistantReply {
+            val root = JSONObject(body)
+            val text = root.getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+            return parseStructuredReply(text, home, usedGemini = true)
+        }
+
+        fun formatHttpError(code: Int, errBody: String): String {
+            val apiMsg = runCatching { JSONObject(errBody).getJSONObject("error").optString("message") }.getOrDefault("")
+            return if (apiMsg.isNotBlank()) "HTTP $code: $apiMsg" else "HTTP $code"
+        }
+
+        // 1) Primary host: Google AI Studio / Gemini Developer API
+        var studioError = "Unknown error"
+        var studioHit403 = false
+        var all404 = true
+        for (model in GEMINI_MODELS) {
+            val (code, body) = callEndpoint("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            if (code in 200..299) return@withContext extractReply(body)
+            studioError = formatHttpError(code, body)
+            if (code != 404) all404 = false
+            if (code == 403) {
+                studioHit403 = true
+                break
+            }
+            if (code != 404 && code != 503 && code != 429) error(studioError)
+        }
+
+        // 2) Auto-discover an available Flash model if all hardcoded names returned 404
+        if (all404) {
+            val discovered = discoverAvailableFlashModel(apiKey)
+            if (discovered != null && discovered !in GEMINI_MODELS) {
+                val (code, body) = callEndpoint("https://generativelanguage.googleapis.com/v1beta/models/$discovered:generateContent")
+                if (code in 200..299) return@withContext extractReply(body)
+                studioError = formatHttpError(code, body)
+            }
+        }
+
+        // 3) Only if AI Studio returned 403 (key bound to Vertex/Agent Platform Express), try aiplatform
+        if (studioHit403) {
+            for (model in GEMINI_MODELS) {
+                val (code, body) = callEndpoint("https://aiplatform.googleapis.com/v1/publishers/google/models/$model:generateContent")
+                if (code in 200..299) return@withContext extractReply(body)
+                if (code != 404 && code != 503) break
+            }
+        }
+
+        error(studioError)
+    }
+
+    private fun discoverAvailableFlashModel(apiKey: String): String? {
+        val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=50").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
+        return try {
+            if (conn.responseCode !in 200..299) return null
+            val arr = JSONObject(conn.inputStream.bufferedReader().readText()).optJSONArray("models") ?: return null
+            val candidates = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val m = arr.optJSONObject(i) ?: continue
+                val name = m.optString("name").removePrefix("models/")
+                val methods = m.optJSONArray("supportedGenerationMethods")?.toString().orEmpty()
+                if ("generateContent" in methods && "gemini" in name && "flash" in name && "tts" !in name && "image" !in name) {
+                    candidates += name
+                }
+            }
+            candidates.firstOrNull { "lite" in it } ?: candidates.firstOrNull()
+        } catch (_: Throwable) {
+            null
+        } finally {
+            conn.disconnect()
+        }
     }
 
     internal fun parseStructuredReply(jsonText: String, home: HomeUiState, usedGemini: Boolean): AssistantReply {
